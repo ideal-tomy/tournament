@@ -71,7 +71,7 @@ function App() {
   const live = LIVE_PATHS.includes(location.pathname);
   const venueStage = location.pathname === '/venue-check' && new URLSearchParams(location.search).has('view');
   return <main className={live ? 'is-live' : undefined}>{location.pathname !== '/display' && !venueStage && (live
-    ? <nav className="topbar live-topbar" aria-label="大会ナビゲーション"><a href="/">ホーム</a><a href={scopedUrl('/checkin')} aria-current={location.pathname === '/checkin' ? 'page' : undefined}>受付</a><a href={scopedUrl('/admin')} aria-current={location.pathname === '/admin' ? 'page' : undefined}>運営</a>{logout}</nav>
+    ? <nav className="topbar live-topbar" aria-label="大会ナビゲーション"><a href="/">ホーム</a><a href={scopedUrl('/checkin')} aria-current={location.pathname === '/checkin' ? 'page' : undefined}>受付</a><a href={scopedUrl('/admin')} aria-current={location.pathname === '/admin' ? 'page' : undefined}>運営</a>{location.pathname === '/admin' && <span id="operator-header-actions" />}{logout}</nav>
     : <nav className="topbar" aria-label="大会ナビゲーション"><a href="/">ホーム</a>{logout}</nav>)}
     {loading ? <p className="loading" role="status">接続を確認しています…</p> : <>
       <div hidden={!authenticated}>{initialized && <Workspace onAuthRequired={onAuthRequired} sessionVersion={sessionVersion} />}</div>

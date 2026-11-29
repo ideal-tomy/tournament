@@ -29,6 +29,7 @@ import PairConfirmed from '../features/presentation/scenes/PairConfirmed';
 import VsBoard, { type VsCallout } from '../features/presentation/vsBoard/VsBoard';
 
 const TEAM_COUNT = 20;
+const LOCAL_CHECK = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 interface FixtureTeam {
   id: string;
@@ -323,14 +324,15 @@ function AdvancePlay({ teams, replay, onNote, kind }: { teams: FixtureTeam[]; re
   const [steps, setSteps] = useState<VenueAdvance[]>([]);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState('');
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(LOCAL_CHECK);
+  const [repeat, setRepeat] = useState(0);
   useEffect(() => {
     let cancelled = false;
     setIndex(0);
     setSteps([]);
-    setPaused(false);
-    const load = kind === 'loser'
-      ? buildVenueAdvancesToEnd(teams.map((team) => team.id)).then((next) => next.filter((step) => step.kind === 'loser'))
+    setPaused(LOCAL_CHECK);
+    const load = kind === 'loser' || (LOCAL_CHECK && !kind)
+      ? buildVenueAdvancesToEnd(teams.map((team) => team.id)).then((next) => kind ? next.filter((step) => step.kind === kind) : next)
       : buildVenueAdvances(teams.map((team) => team.id), 6).then((next) => (kind ? next.filter((step) => step.kind === kind) : next));
     load.then((picked) => {
       if (!cancelled) {
@@ -371,12 +373,16 @@ function AdvancePlay({ teams, replay, onNote, kind }: { teams: FixtureTeam[]; re
   return (
     <>
       <div className="venue-check-nav" role="navigation" aria-label={kind === 'loser' ? 'ルーザーズ進行' : '勝ち上がり進行'}>
+        {LOCAL_CHECK && <label>確認する試合 <select aria-label="確認する試合" value={index} onChange={(event) => { setPaused(true); setIndex(Number(event.target.value)); }}>
+          {steps.map((item, stepIndex) => <option key={`${item.matchId}-${stepIndex}`} value={stepIndex}>{item.label} · 試合 {item.matchId + 1}</option>)}
+        </select></label>}
+        {LOCAL_CHECK && <button type="button" onClick={() => { setPaused(true); setRepeat(value => value + 1); }}>この試合を再生</button>}
         <button type="button" disabled={index <= 0} onClick={() => { setPaused(true); setIndex((value) => Math.max(0, value - 1)); }}>前へ</button>
         <button type="button" disabled={index >= steps.length - 1} onClick={() => { setPaused(true); setIndex((value) => Math.min(steps.length - 1, value + 1)); }}>次へ</button>
-        <button type="button" onClick={() => setPaused((value) => !value)}>{paused ? '再生' : '一時停止'}</button>
+        <button type="button" onClick={() => setPaused((value) => !value)}>{LOCAL_CHECK ? (paused ? '自動送りを再開' : '自動送りを停止') : (paused ? '再生' : '一時停止')}</button>
       </div>
       <AnimatedBracketAdvance
-        key={`${replay}-${step.matchId}-${index}`}
+        key={`${replay}-${step.matchId}-${index}-${repeat}`}
         state={state}
         winnerOverlay={<WinnerBoard contained settled team={ceremony(winner)} opponent={ceremony(loser)} dropLabel={step.kind === 'winner' ? 'ルーザーへ→' : '敗退→'} />}
       />

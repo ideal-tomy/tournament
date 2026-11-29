@@ -82,9 +82,17 @@ describe('one continuous tournament with automatic scheduling',()=>{
   expect((await s.command('courts-open',{count:4})).response.status).toBe(400);
   expect((await s.command('court-start',{board:1})).response.status).toBe(409);
   expect((await s.command('courts-open',{count:2})).response.status).toBe(200);
-  type Courts={count:number;spotlight:{kind:string;board:number;elapsed:number;winnerSec:number;resultPresentation:{match:{id:number}}|null}|null;boards:{board:number;matchId:number|null;stage:string;showing:boolean;match:{id:number;kind:string;round:number;roundName:string}|null}[]};
+  type Courts={count:number;showBracket:boolean;bracketSide:'winners'|'losers'|null;spotlight:{kind:string;board:number;elapsed:number;winnerSec:number;resultPresentation:{match:{id:number}}|null}|null;boards:{board:number;matchId:number|null;stage:string;showing:boolean;match:{id:number;kind:string;round:number;roundName:string}|null}[]};
   const courts=async()=>{const v=await s.view();return {v,c:(v.flow as typeof v.flow&{courts:Courts|null}).courts};};
   let {v,c}=await courts();expect(v.scene).toBe('interval');expect(c!.boards.map(b=>b.stage)).toEqual(['call','call']);
+  const assigned=c!.boards.map(b=>b.matchId);
+  expect((await s.command('courts-view',{show:true,bracketSide:'losers'})).response.status).toBe(200);
+  ({v,c}=await courts());expect(c).toMatchObject({showBracket:true,bracketSide:'losers'});expect(c!.boards.map(b=>b.matchId)).toEqual(assigned);
+  expect((await s.command('courts-view',{show:true,bracketSide:'invalid'})).response.status).toBe(400);
+  expect((await s.command('courts-view',{show:false})).response.status).toBe(200);
+  ({v,c}=await courts());expect(c).toMatchObject({showBracket:false,bracketSide:'losers'});
+  expect((await s.command('courts-view',{show:true,bracketSide:'winners'})).response.status).toBe(200);
+  ({v,c}=await courts());expect(c).toMatchObject({showBracket:true,bracketSide:'winners'});
   expect(c!.boards.every(b=>b.match?.roundName==='ウィナーズ 1回戦')).toBe(true);expect(new Set(c!.boards.map(b=>b.matchId)).size).toBe(2);
   vi.useFakeTimers({toFake:['Date']});
   try{

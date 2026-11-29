@@ -17,7 +17,7 @@ export interface Board {board:number;matchId:number|null;stage:BoardStage;starte
 type ResultPresentation={beforeBracket:BracketSnapshot;match:{id:number;teamA:string|null;teamB:string|null;round:number;kind:string;final:boolean};winnerTeamId:string|null};
 /** One full-screen beat for a board. Beats queue: each starts when the previous one ends. */
 export interface Spotlight {id:string;board:number;kind:'vs'|'winner'|'losers-intro';matchId:number;at:string;durationSec:number;winnerSec?:number;winnerTeamId?:string|null;loserTeamId?:string|null;resultPresentation?:ResultPresentation}
-export interface Courts {count:number;boards:Board[];showBracket?:boolean;spotlights?:Spotlight[]}
+export interface Courts {count:number;boards:Board[];showBracket?:boolean;bracketSide?:'winners'|'losers';spotlights?:Spotlight[]}
 const spotlightEnd=(s:Spotlight)=>Date.parse(s.at)+s.durationSec*1000;
 /** 並んでいる演出は、始まる前からその台の操作を止める。勝者のあとの表も、隣の台が試合中でも最後まで出す。 */
 function spotlightBlocks(s:Spotlight,now:number){
@@ -98,7 +98,7 @@ export async function flowView(env:CheckinEnv,projection?:Awaited<ReturnType<typ
  const lit=court?.spotlights?.find(s=>spotlightBlocks(s,now)&&Date.parse(s.at)<=now);
  const litMatch=lit?data.match.find(m=>m.id===lit.matchId):undefined;
  const spotlight=lit&&litMatch?{id:lit.id,kind:lit.kind,board:lit.board,match:describe(litMatch),elapsed:(now-Date.parse(lit.at))/1000,winnerSec:lit.winnerSec??0,winnerTeamId:lit.winnerTeamId??null,loserTeamId:lit.loserTeamId??null,resultPresentation:lit.resultPresentation??null}:null;
- const courts=court?{count:court.count,showBracket:!!court.showBracket,spotlight,boards:court.boards.map(b=>{const m=b.matchId==null?null:data.match.find(x=>x.id===b.matchId);return {...b,showing:boardShowing(court,b.board,now),match:m?describe(m):null};})}:null;
+ const courts=court?{count:court.count,showBracket:!!court.showBracket,bracketSide:court.bracketSide??null,spotlight,boards:court.boards.map(b=>{const m=b.matchId==null?null:data.match.find(x=>x.id===b.matchId);return {...b,showing:boardShowing(court,b.board,now),match:m?describe(m):null};})}:null;
  const updatingBracket=scene.scene==='bracket'&&payload.lastMatchId!=null;
  const profile=await eventProfile(env);
  const losersIntroCap=profile.timingPreset==='instant'?0:LOSERS_INTRO_BRACKET_SEC;
@@ -158,7 +158,7 @@ export async function flowCommand(env:CheckinEnv,action:FlowAction,body:Record<s
  if(!Number.isSafeInteger(expected)||Number(expected)<0)throw new ClientError('INVALID_VERSION',400);
  if((action==='winner'||action==='court-winner')&&body.winnerSlot!==0&&body.winnerSlot!==1)throw new ClientError('INVALID_WINNER',400);
  const court=courtActions.includes(action);
- const digest=await hash(JSON.stringify([action,expected,body.winnerSlot??null,...(court?[body.board??null,body.count??null,body.show??null,body.matchId??null]:[])]));
+ const digest=await hash(JSON.stringify([action,expected,body.winnerSlot??null,...(court?[body.board??null,body.count??null,body.show??null,body.matchId??null,...(body.bracketSide==null?[]:[body.bracketSide])]:[])]));
  const previous=await env.DB.prepare('SELECT action,request_hash FROM command_receipts WHERE event_id=? AND request_id=?').bind(env.CHECKIN_EVENT_ID,commandId).first<{action:string;request_hash:string}>();
  if(previous){if(previous.action!==`flow.${action}`||previous.request_hash!==digest)throw new ClientError('REQUEST_CONFLICT',409);return;}
  const loaded=await load(env),currentScene=loaded.scene;
@@ -227,7 +227,9 @@ export async function flowCommand(env:CheckinEnv,action:FlowAction,body:Record<s
    courts=structuredClone(payload.courts);
    if(action==='courts-view'){
     if(typeof body.show!=='boolean')throw new ClientError('INVALID_INPUT',400);
+    if(body.bracketSide!=null&&body.bracketSide!=='winners'&&body.bracketSide!=='losers')throw new ClientError('INVALID_INPUT',400);
     courts.showBracket=body.show;
+    if(body.bracketSide==='winners'||body.bracketSide==='losers')courts.bracketSide=body.bracketSide;
    }else if(action==='courts-parallel'){
     if(!payload.twenty||courts.count!==2||!isTwentyDe(toStageData(snapshot)))throw new ClientError('INVALID_FLOW_PHASE',409);
     const gate=selectTwenty(twentyClock(payload,toStageData(snapshot),activeBoardIds(courts),nowMs));

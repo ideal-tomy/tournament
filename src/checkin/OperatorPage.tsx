@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { api, ApiError, scopedUrl, type Participant } from './api';
 import type { CeremonyStep, CourtBoard, DrawState, FlowMatch, TwentyChoice } from './DrawControl';
 import { useTournamentState } from './useTournamentState';
@@ -326,6 +327,8 @@ export default function OperatorPage({ onAuthRequired, sessionVersion }: { onAut
     const singleFinal = finalBoard && courts.boards.every(board => board.board === finalBoard.board || ((board.stage === 'idle' || board.stage === 'result') && !board.showing));
     const shownBoards = singleFinal ? [finalBoard] : courts.boards;
     const ceremonyReady = ceremonyAutoStart(state);
+    const loserStarted = !!f.losersIntroPlayed || courts.boards.some(board => board.match?.kind === 'loser' && (board.stage === 'live' || board.stage === 'result'));
+    const currentBracketSide = courts.bracketSide ?? (f.boardSide === 'losers' ? 'losers' : 'winners');
     const next = f.nextMatch;
     const nextSides = next
       ? [state.teams.find(team => team.id === next.teamA), state.teams.find(team => team.id === next.teamB)]
@@ -356,6 +359,9 @@ export default function OperatorPage({ onAuthRequired, sessionVersion }: { onAut
         </details>}
       </section>
       <button className="op-link-button" disabled={busy} onClick={() => void flow('courts-view', { show: !courts.showBracket })}>{courts.showBracket ? '会場を台の表示に戻す' : '会場にトーナメント表を出す'}</button>
+      {loserStarted && <button className="op-link-button" disabled={busy} onClick={() => void flow('courts-view', { show: true, bracketSide: currentBracketSide === 'winners' ? 'losers' : 'winners' })}>
+        {courts.showBracket ? `${courts.spotlight ? '演出後に表示' : '表示中'}：${currentBracketSide === 'winners' ? 'ウィナーズ' : 'ルーザーズ'} · ${currentBracketSide === 'winners' ? 'ルーザーズ' : 'ウィナーズ'}に切り替え` : `${currentBracketSide === 'winners' ? 'ルーザーズ' : 'ウィナーズ'}の表を表示`}
+      </button>}
       {shownBoards.map(board => <BoardCard key={board.board} state={state} board={board} busy={busy}
         fillable={Boolean(next)} blockedLabel={f.nextWaitReason ?? null}
         choices={f.twenty?.manual ? f.twenty.choices.find(choice => choice.board === board.board)?.matches ?? [] : []}
@@ -396,14 +402,13 @@ export default function OperatorPage({ onAuthRequired, sessionVersion }: { onAut
   } else if (state.scene === 'finished') {
     body = <div className="op-big"><span>大会終了 · 優勝</span><strong className="op-team-name">{teamName(f?.championTeamId)}</strong></div>;
     bar = <ActionBar>
-      {state.official
-        ? <ArmedButton label="受付からやり直す" armedLabel="もう一度押すと受付に戻す" disabled={busy} onFire={() => void send('/api/tournament/reopen', {})} />
-        : <ArmedButton label="最初からやり直す" armedLabel="もう一度押すと最初に戻す" disabled={busy} onFire={() => void send('/api/tournament/replay', {})} />}
+      {!state.official && <ArmedButton label="最初からやり直す" armedLabel="もう一度押すと最初に戻す" disabled={busy} onFire={() => void send('/api/tournament/replay', {})} />}
       <a className="button op-secondary" href="/start">大会を選ぶ</a>
     </ActionBar>;
   }
   const replayable = !!state.session && state.scene !== 'idle' && state.scene !== 'finished' && !state.official;
-  const showRestart = !!state.official && state.scene !== 'finished' && (state.checkinStatus === 'closed' || state.scene !== 'idle');
+  const showRestart = !!state.official && (state.checkinStatus === 'closed' || state.scene !== 'idle');
+  const headerActions = document.getElementById('operator-header-actions');
 
   return <section className="op" data-op-scene={state.scene}>
     <p className="op-event">{[state.title, formatLabel(state.format)].filter(Boolean).join(' · ')}</p>
@@ -411,7 +416,7 @@ export default function OperatorPage({ onAuthRequired, sessionVersion }: { onAut
       <span className="op-phase">{phase(state)}</span>
       <span className="op-meta">{state.participants.length}名{state.teams.length ? ` · ${state.teams.length}組` : ''}{f?.completedMatches ? ` · ${f.completedMatches}試合済` : ''}</span>
     </header>
-    {showRestart && <ArmedButton className="op-restart" label="受付からやり直す" armedLabel="もう一度押すと受付に戻す" disabled={busy} onFire={() => void send('/api/tournament/reopen', {})} />}
+    {showRestart && headerActions && createPortal(<ArmedButton className="op-header-restart" label="やり直す" armedLabel="もう一度押すと受付に戻す" disabled={busy} onFire={() => void send('/api/tournament/reopen', {})} />, headerActions)}
     <div className="op-body">{body}</div>
     {(failure || error) && <div className="op-error" role="alert"><p>{failure || error}</p>{pending.current && !busy ? <button onClick={() => void send(pending.current!.path, {})}>同じ操作を再試行</button> : <button onClick={refresh}>更新</button>}</div>}
     <details className="op-more"><summary>その他</summary>

@@ -4,6 +4,7 @@
 .live-topbar a{padding:8px 10px;border-radius:8px;font-size:14px}
 .live-topbar a[aria-current=page]{background:#16324a;color:#fff}
 .live-topbar button{flex:none;width:auto}
+.live-topbar #operator-header-actions button{margin-left:0;min-height:36px;padding:6px 9px;font-size:12px;background:#203044}
 .is-live button,.is-live .button{white-space:nowrap}
 
 .home-doors{display:grid;gap:16px;width:calc(100% - 32px);max-width:760px;margin:32px auto}

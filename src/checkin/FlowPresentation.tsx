@@ -102,11 +102,13 @@ export function SavedBracket({
   state,
   omitCompleted = false,
   activeRound: activeRoundOverride,
+  forceBracket = false,
 }: {
   state: DrawState;
   omitCompleted?: boolean;
   /** false なら進行カメラにしない（ルーザーズ導入の全体） */
   activeRound?: boolean;
+  forceBracket?: boolean;
 }) {
   if (!state.bracket) return null;
   const data = toStageData(state.bracket);
@@ -116,7 +118,7 @@ export function SavedBracket({
     return <GrandFinalFeature state={state} />;
   }
   const finalist = winnersFinalist(state);
-  if (finalist) {
+  if (finalist && !forceBracket) {
     return (
       <WinnerBoard
         title="決勝進出"
@@ -130,9 +132,10 @@ export function SavedBracket({
     );
   }
   const boards = state.flow?.courts?.boards ?? [];
-  const liveMatchIds = boards.flatMap((board) => (board.stage === 'live' && board.match ? [board.match.id] : []));
-  const calledMatchIds = boards.flatMap((board) => (board.stage === 'call' && board.match ? [board.match.id] : []));
-  const resultMatchIds = boards.flatMap((board) => (board.stage === 'result' && board.match ? [board.match.id] : []));
+  const matchesSide = (kind: string) => side === 'losers' ? kind === 'loser' : side === 'grand_final' ? kind === 'grand_final' : kind === 'winner';
+  const liveMatchIds = boards.flatMap((board) => (board.stage === 'live' && board.match && matchesSide(board.match.kind) ? [board.match.id] : []));
+  const calledMatchIds = boards.flatMap((board) => (board.stage === 'call' && board.match && matchesSide(board.match.kind) ? [board.match.id] : []));
+  const resultMatchIds = boards.flatMap((board) => (board.stage === 'result' && board.match && matchesSide(board.match.kind) ? [board.match.id] : []));
   const pulseMatchIds = venuePulseMatchIds({
     liveMatchIds,
     resultMatchIds,
@@ -368,7 +371,7 @@ export default function FlowPresentation({ state, controlledTime }: { state: Dra
       if (state.flow?.championTeamId && !playing) {
         return <ChampionBoard settled audioEnabled={false} team={existingTeam(state, state.flow.championTeamId)} />;
       }
-      return courts?.showBracket ? <SavedBracket omitCompleted state={state} /> : <CourtBoards state={state} teamOf={(id) => existingTeam(state, id)} />;
+      return courts?.showBracket ? <SavedBracket omitCompleted forceBracket={!!courts.bracketSide} state={courts.bracketSide ? { ...state, flow: { ...state.flow!, boardSide: courts.bracketSide } } : state} /> : <CourtBoards state={state} teamOf={(id) => existingTeam(state, id)} />;
     }
     if (state.scene === 'finished') return <ThanksBoard />;
     if (state.scene === 'award') {
