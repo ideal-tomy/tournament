@@ -7,19 +7,20 @@ import {
 
 describe('tournament effect asset catalog', () => {
   it('contains every formal asset exactly once', () => {
-    expect(TOURNAMENT_EFFECT_ASSET_URLS).toHaveLength(37);
-    expect(new Set(TOURNAMENT_EFFECT_ASSET_URLS).size).toBe(37);
+    expect(TOURNAMENT_EFFECT_ASSET_URLS).toHaveLength(38);
+    expect(new Set(TOURNAMENT_EFFECT_ASSET_URLS).size).toBe(38);
   });
 
   it('separates images and audio', () => {
     expect(TOURNAMENT_EFFECT_IMAGE_URLS).toHaveLength(23);
-    expect(TOURNAMENT_EFFECT_AUDIO_URLS).toHaveLength(13);
+    expect(TOURNAMENT_EFFECT_AUDIO_URLS).toHaveLength(14);
     expect(TOURNAMENT_EFFECT_AUDIO_URLS).toEqual(expect.arrayContaining([
       '/tournament-effects/audio/dart-fly.mp3',
       '/tournament-effects/audio/dragon-studio-hard-heavy-impact-515256.mp3',
       `/tournament-effects/audio/${encodeURIComponent('トランプが開かれたとき.mp3')}`,
       '/tournament-effects/audio/audiopapkin-sound-design-elements-impact-sfx-ps-130-420088.mp3',
-      `/tournament-effects/audio/${encodeURIComponent('オープニング.mp3')}`,
+      '/tournament-effects/audio/289376547.m4a',
+      '/tournament-effects/audio/final.m4a',
       `/tournament-effects/audio/${encodeURIComponent('ペア.mp3')}`,
       '/tournament-effects/audio/announce-challenger-en-jp.mp3',
       '/tournament-effects/audio/announce-fight-en.mp3',

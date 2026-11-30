@@ -46,7 +46,9 @@ export const TOURNAMENT_EFFECTS = {
     cardOpen: audioFile('トランプが開かれたとき.mp3'),
     teamConfirm: audioFile('team-confirm.mp3'),
     pairImpact: audioFile('audiopapkin-sound-design-elements-impact-sfx-ps-130-420088.mp3'),
-    opening: audioFile('オープニング.mp3'),
+    opening: audioFile('289376547.m4a'),
+  /** セミファイナル開始以降の会場BGM。 */
+    final: audioFile('final.m4a'),
     pair: audioFile('ペア.mp3'),
     challenger: audioFile('announce-challenger-en-jp.mp3'),
     fight: audioFile('announce-fight-en.mp3'),
@@ -64,10 +66,10 @@ function flattenUrls(value: unknown): string[] {
 
 export const TOURNAMENT_EFFECT_ASSET_URLS = flattenUrls(TOURNAMENT_EFFECTS);
 export const TOURNAMENT_EFFECT_IMAGE_URLS = TOURNAMENT_EFFECT_ASSET_URLS.filter(
-  (url) => !url.endsWith('.mp3') && !url.endsWith('.mp4'),
+  (url) => !url.endsWith('.mp3') && !url.endsWith('.m4a') && !url.endsWith('.mp4'),
 );
 export const TOURNAMENT_EFFECT_AUDIO_URLS = TOURNAMENT_EFFECT_ASSET_URLS.filter((url) =>
-  url.endsWith('.mp3'),
+  url.endsWith('.mp3') || url.endsWith('.m4a'),
 );
 
 /** ペア発表の1人目が、ダーツ、反転、顔の順で使う画像。 */

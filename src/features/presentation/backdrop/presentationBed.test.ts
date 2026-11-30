@@ -13,6 +13,11 @@ describe('resolveVenueBed', () => {
     }
   });
 
+  it('switches to the final-track bed after semifinal has started', () => {
+    expect(resolveVenueBed({ ...idle, scene: 'vs_card', lateGame: true })).toBe('final');
+    expect(resolveVenueBed({ ...idle, scene: 'draw', lateGame: true })).toBe('pair');
+  });
+
   it('follows a read-only review only when that stage is on screen', () => {
     expect(resolveVenueBed({ ...idle, review: 'draw' })).toBe('pair');
     expect(resolveVenueBed({ ...idle, review: 'vs', scene: 'idle' })).toBe('opening');
@@ -113,7 +118,7 @@ describe('setPresentationBed', () => {
     await Promise.resolve();
     expect(audios).toHaveLength(1);
     expect(audios[0].loop).toBe(false);
-    expect(audios[0].src).toContain(encodeURIComponent('オープニング.mp3'));
+    expect(audios[0].src).toContain('289376547.m4a');
     expect(audios[0].paused).toBe(false);
     expect(audios[0].volume).toBeCloseTo(0.4);
 

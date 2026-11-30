@@ -10,11 +10,12 @@ export const BED_PAIR_LOOP_CROSSFADE_SEC = 8;
 export const BED_SCENE_CROSSFADE_SEC = 1.5;
 const BED_VOLUME = 0.4;
 
-export type BedTrack = 'opening' | 'pair' | 'ending';
+export type BedTrack = 'opening' | 'pair' | 'final' | 'ending';
 
 const BED_URL: Record<BedTrack, string> = {
   opening: FX.audio.opening,
   pair: FX.audio.pair,
+  final: FX.audio.final,
   /** No dedicated ending track yet; replace this URL when one is added. */
   ending: FX.audio.opening,
 };
@@ -26,16 +27,20 @@ export function bedOverlapSec(duration: number, crossfade = BED_LOOP_CROSSFADE_S
 
 type VenueReview = 'draw' | 'vs' | 'winner' | 'champion' | null;
 
-/** 会場のBGM。ペア発表だけ別曲で、それ以外は待機と同じ音源をループし続ける。 */
+/** 会場のBGM。ペア発表 → セミファイナル以降 → それ以外は待機曲。 */
 export function resolveVenueBed(input: {
   review: VenueReview;
   scene?: string;
   hasSession: boolean;
   photoError: boolean;
+  /** セミファイナルが一度でも始まった大会では下がらない。 */
+  lateGame?: boolean;
 }): BedTrack {
   const showingPair = input.hasSession && !input.photoError
     && (input.review === 'draw' || (input.review == null && input.scene === 'draw'));
-  return showingPair ? 'pair' : 'opening';
+  if (showingPair) return 'pair';
+  if (input.lateGame) return 'final';
+  return 'opening';
 }
 
 function fadeAmount(now: number, start: number, seconds: number) {

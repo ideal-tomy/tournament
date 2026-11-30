@@ -11,6 +11,7 @@ import { preloadPresentationAssets } from './preloadPresentationAssets';
 import { currentReview, reviewState, reviewUrl } from './reviewPlayback';
 import PresentationBedUnlock from '../features/presentation/backdrop/PresentationBedUnlock';
 import { resolveVenueBed, usePresentationBed } from '../features/presentation/backdrop/presentationBed';
+import { venueHasLateGame } from '../features/presentation/backdrop/venueLateGame';
 import VenueOpening from './VenueOpening';
 
 const reviewDone = () => {};
@@ -35,6 +36,11 @@ export interface DrawState {
 export default function DrawControl({administration,onAuthRequired,sessionVersion,onActiveChange,automaticAdvance=false}:{administration:boolean;onAuthRequired():void;sessionVersion:number;onActiveChange?(active:boolean):void;automaticAdvance?:boolean}){
  const {state,error,refresh}=useTournamentState(onAuthRequired,sessionVersion,{automaticAdvance:administration&&automaticAdvance,portraits:!administration});
  const [busy,setBusy]=useState(false),[commandError,setCommandError]=useState(''),[photoError,setPhotoError]=useState(false);
+ const [lateGameBed,setLateGameBed]=useState(false);
+ useEffect(()=>{
+  if(!state)return;
+  if(venueHasLateGame({flow:state.flow,bracket:state.bracket,singleElimination:state.format==='single_elimination'}))setLateGameBed(true);
+ },[state]);
  const operation=useRef<{path:string;body:{requestId:string;expectedVersion:number;winnerSlot?:number}}|null>(null);
  const closeCommand=useRef<{requestId:string;expectedRevision:number}|null>(null);
  const command=useRef<{requestId:string;expectedVersion:number}|null>(null);
@@ -69,7 +75,7 @@ export default function DrawControl({administration,onAuthRequired,sessionVersio
  const showOpening=!administration&&!currentReview()&&(!state||!state.session||state.scene==='idle');
  useEffect(()=>onActiveChange?.(!!state?.session||showOpening),[state?.session?.id,showOpening,onActiveChange]);
  useEffect(()=>{if(!administration)preloadPresentationAssets();},[administration]);
- const bedTrack=administration?null:resolveVenueBed({review:currentReview(),scene:state?.scene,hasSession:!!state?.session,photoError});
+ const bedTrack=administration?null:resolveVenueBed({review:currentReview(),scene:state?.scene,hasSession:!!state?.session,photoError,lateGame:lateGameBed});
  usePresentationBed(bedTrack,!administration);
  const onComplete=useCallback(()=>refresh(),[refresh]);
  return <section className={administration?'card draw-operations':'draw-monitor'} data-draw-scene={state?.scene??'loading'} data-draw-version={state?.version??0}>

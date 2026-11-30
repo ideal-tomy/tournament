@@ -221,7 +221,7 @@ export async function flowCommand(env:CheckinEnv,action:FlowAction,body:Record<s
    if(!view?.canGameStart||current!=null)throw new ClientError('GAME_NOT_READY',409);
    if(body.count!==2&&body.count!==3)throw new ClientError('INVALID_COURTS',400);
    courts={count:body.count,boards:Array.from({length:body.count},(_,index)=>({board:index+1,matchId:null,stage:'idle',startedAt:null}))};
-   if(body.count===2&&isTwentyDe(toStageData(snapshot)))payload.twenty={phase:'A',openedAt:now,endedAt:{}};
+   if(body.count===2&&isTwentyDe(toStageData(snapshot))){payload.twenty={phase:'A',openedAt:now,endedAt:{}};assignBoard=1;}
   }else{
    if(currentScene.scene!=='interval'||!payload.courts)throw new ClientError('INVALID_FLOW_PHASE',409);
    courts=structuredClone(payload.courts);
@@ -274,7 +274,7 @@ export async function flowCommand(env:CheckinEnv,action:FlowAction,body:Record<s
       const champion=await getChampionTeamId(manager);
       if(champion)payload.championTeamId=champion;
      }
-     const advanceSec=timing.bracket>0?WINNER_ADVANCE_SEC:0;
+     const advanceSec=timing.bracket>0&&getMatchBracketKind(data,match)!=='grand_final'?WINNER_ADVANCE_SEC:0;
      enqueueSpotlight(payload,courts,{id:commandId,board:board.board,kind:'winner',matchId:match.id,durationSec:timing.winner+advanceSec,winnerSec:timing.winner,winnerTeamId,loserTeamId,resultPresentation:{beforeBracket,match:shown,winnerTeamId}},nowMs);
      // instant: Display に「両台WINNERで止まる」時間を作らない（court-next を同一トランザクションで済ませる）
      if(instant){
@@ -303,7 +303,7 @@ export async function flowCommand(env:CheckinEnv,action:FlowAction,body:Record<s
      const pick=selectTwenty(twentyClock(payload,data,activeBoardIds(courts),nowMs));
      const next=pick.priority?.match??null;
      if(next)Object.assign(board,{matchId:next.id,stage:'call',startedAt:now});
-     else if(action==='court-next')throw new ClientError('NO_PLAYABLE_MATCH',409);
+     else if(action==='court-next'||action==='courts-open')throw new ClientError('NO_PLAYABLE_MATCH',409);
     }
    }
    const progressed=selectTwenty(twentyClock(payload,data,activeBoardIds(courts),nowMs));
@@ -338,6 +338,7 @@ export async function flowCommand(env:CheckinEnv,action:FlowAction,body:Record<s
   else if(currentScene.scene==='result'){
    const champion=payload.championTeamId??await getChampionTeamId(createManagerFromSnapshot(snapshot));
    if(champion)await award(champion);
+   else if(payload.resultPresentation?.match.kind==='grand_final')nextMatch();
    else {nextScene='bracket';payload.durationSec=timing.bracket>0?WINNER_ADVANCE_SEC:timing.bracket;}
   }else if(currentScene.scene==='bracket'&&view.phase==='bracket_update'){
    if(payload.lastMatchId!=null)rememberRevealed(payload,[payload.lastMatchId]);

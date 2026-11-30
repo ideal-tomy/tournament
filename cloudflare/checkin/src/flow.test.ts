@@ -11,6 +11,21 @@ async function prepared(count=8){const s=setup();await s.login();for(let i=0;i<c
  async function advance(){age();const phase=await view();const r=await command(phase.scene==='bracket'&&phase.flow.phase!=='bracket_update'?'game-start':'advance');expect(r.response.status).toBe(200);let next=await view();if(next.flow.phase==='bracket_update'){age();expect((await command('advance')).response.status).toBe(200);next=await view();}return next;}
  return {...s,view,age,command,advance};}
 describe('one continuous tournament with automatic scheduling',()=>{
+ it('40人の２台開始時は画面切替と同時に１台目の対戦を準備する',async()=>{
+  const s=await prepared(40);
+  s.db.exec("UPDATE event_state SET scene_started_at=strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 hour')");
+  expect((await s.command('advance')).response.status).toBe(200);
+  expect((await s.view()).scene).toBe('bracket');
+  s.age();
+  expect((await s.command('courts-open',{count:2})).response.status).toBe(200);
+  const state=await s.view();
+  const courts=(state.flow as unknown as {courts:{boards:{board:number;stage:string;matchId:number|null;match:{teamA:string;teamB:string}|null}[]}}).courts;
+  expect(state.scene).toBe('interval');
+  expect(courts.boards[0]).toMatchObject({board:1,stage:'call'});
+  expect(courts.boards[0].matchId).not.toBeNull();
+  expect(courts.boards[0].match?.teamA).toBeTruthy();
+  expect(courts.boards[0].match?.teamB).toBeTruthy();
+ });
  it('finishes four participants and recovers an older completed two-team final without changing its winner',async()=>{
   const s=await prepared(4);await s.advance();const first=await s.advance();s.age();await s.command('start');expect((await s.command('winner',{winnerSlot:1})).response.status).toBe(200);
   const result=await s.view();expect(result.flow.championTeamId).toBe(first.flow.currentMatch!.teamB);
