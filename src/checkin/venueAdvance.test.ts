@@ -4,6 +4,17 @@ import { resolveResultAdvance } from '../features/bracket/resultAdvance';
 import { buildVenueAdvances, buildVenueAdvancesToEnd } from './venueAdvance';
 
 describe('表示確認の進行', () => {
+  it('各試合の結果確定前と確定後を別々に保持する', async () => {
+    const steps = await buildVenueAdvances(Array.from({ length: 8 }, (_, i) => `team-${i + 1}`), 16);
+    for (const step of steps) {
+      const before = step.before.match.find(match => match.id === step.matchId)!;
+      const after = step.after.match.find(match => match.id === step.matchId)!;
+      expect(before.opponent1?.result).toBeUndefined();
+      expect(before.opponent2?.result).toBeUndefined();
+      expect(after.opponent1?.result).toBe('win');
+      expect(after.opponent2?.result).toBe('loss');
+    }
+  });
   it('仮の20組で、勝者の進む線が連続して引ける', async () => {
     const teams = Array.from({ length: 20 }, (_, index) => `team-${index + 1}`);
     const steps = await buildVenueAdvances(teams);

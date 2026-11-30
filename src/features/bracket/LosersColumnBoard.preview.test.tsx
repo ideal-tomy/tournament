@@ -1,0 +1,35 @@
+import { it, expect } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { buildVenueAdvancesToEnd } from '../../checkin/venueAdvance';
+import { deriveLosersSkeleton } from './losersSkeleton';
+import { makeFixedLosersBoard } from './losersFixedBoard';
+import { toStageData } from './stageData';
+import LosersColumnBoard from './LosersColumnBoard';
+
+it('同一の経路上を線が進み、到着前は進出先だけを隠す', async () => {
+  const teams = Array.from({ length: 20 }, (_, i) => `team-${i + 1}`);
+  const steps = await buildVenueAdvancesToEnd(teams);
+  const skeleton = await deriveLosersSkeleton(steps[0].before);
+  if (!skeleton.ok) throw new Error(skeleton.reason);
+  const step = steps.find(item => item.kind === 'loser' && skeleton.skeleton.links.some(link => link.from === item.matchId));
+  if (!step) throw new Error('ルーザーズ試合がありません');
+  const data = toStageData(step.after);
+  const board = makeFixedLosersBoard(data, skeleton.skeleton);
+  if (!board) throw new Error('配置がありません');
+  const edge = board.connectors.find(link => link.fromMatchId === step.matchId && link.toMatchId !== -1);
+  if (!edge) throw new Error('進出経路がありません');
+  const target = data.match.find(match => match.id === edge.toMatchId)!;
+  const winner = data.participant.find(team => team.name === step.winnerTeamId)!.id;
+  const slot: 0 | 1 = target.opponent1?.id === winner ? 0 : 1;
+  const render = (elapsed: number) => renderToStaticMarkup(<LosersColumnBoard data={data} layoutOverride={board} faceUrlByTeamId={{}} labelByTeamId={{ [step.winnerTeamId]: 'WINNER' }} previewAdvance={{ fromMatchId: step.matchId, targetMatchId: edge.toMatchId, targetSlot: slot, elapsed }} />);
+  const before = render(0), during = render(1.25), arrived = render(2);
+  expect(before).toContain(`d="${edge.path}"`);
+  expect(before).toContain('stroke-dashoffset:1');
+  expect(during).toContain('stroke-dashoffset:0.5');
+  expect(arrived).toContain('stroke-dashoffset:0');
+  const targetMarkup = (markup: string) => markup.split(`data-match-id="${edge.toMatchId}"`)[1].split('</article>')[0];
+  expect(targetMarkup(before)).not.toContain(`data-team-id="${step.winnerTeamId}"`);
+  expect(targetMarkup(arrived)).toContain(`data-team-id="${step.winnerTeamId}"`);
+  const sourceMarkup = (markup: string) => markup.split(`data-match-id="${step.matchId}"`)[1].split('</article>')[0];
+  expect(sourceMarkup(before)).toContain(`data-team-id="${step.winnerTeamId}"`);
+});

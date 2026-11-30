@@ -1,6 +1,7 @@
 import { Status } from 'brackets-model';
 import BracketView from '../features/bracket/BracketView';
-import LosersColumnBoard from '../features/bracket/LosersColumnBoard';
+import LocalFixedLosersBoard from './LocalFixedLosersBoard';
+import FixedLosersAdvance from './FixedLosersAdvance';
 import { venueNextMatchId, venuePulseMatchIds } from '../features/bracket/bracketCamera';
 import { getMatchBracketKind } from '../features/progression/tiers';
 import { toStageData } from '../features/bracket/stageData';
@@ -189,7 +190,9 @@ export function SavedBracket({
       <h2>{side === 'losers' ? 'ルーザーズ' : side === 'grand_final' ? 'グランドファイナル' : 'ウィナーズ'}</h2>
       <div className="persisted-bracket-body">
         {side === 'losers' ? (
-          <LosersColumnBoard
+          <LocalFixedLosersBoard
+            eventId={state.eventId}
+            snapshot={state.bracket}
             data={data}
             faceUrlByTeamId={faceUrlByTeamId}
             labelByTeamId={labelByTeamId}
@@ -288,8 +291,9 @@ function CourtSpotlightView({ state, spot }: { state: DrawState; spot: CourtSpot
       boardSide: spot.match.kind === 'loser' ? 'losers' : spot.match.kind === 'grand_final' ? 'grand_final' : 'winners',
     },
   };
+  const Advance = spot.match.kind === 'loser' ? FixedLosersAdvance : AnimatedBracketAdvance;
   return (
-    <AnimatedBracketAdvance
+    <Advance
       key={`${spot.id}-bracket`}
       state={advance}
       winnerOverlay={<WinnerBoard contained settled team={team} opponent={opponent} dropLabel={drop} />}
@@ -308,8 +312,9 @@ export default function FlowPresentation({ state, controlledTime }: { state: Dra
         const winner = existingTeam(state, state.flow.winnerTeamId);
         const loser = existingTeam(state, state.flow.loserTeamId);
         const match = state.flow.resultPresentation.match;
+        const Advance = match.kind === 'loser' ? FixedLosersAdvance : AnimatedBracketAdvance;
         return (
-          <AnimatedBracketAdvance
+          <Advance
             state={state}
             controlledTime={controlledTime}
             winnerOverlay={

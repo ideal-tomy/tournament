@@ -7,6 +7,8 @@ import { buildDoubleElimination, toStageData } from '../features/bracket/manager
 import type { StageData } from '../features/bracket/layout';
 import BracketView from '../features/bracket/BracketView';
 import LosersColumnBoard from '../features/bracket/LosersColumnBoard';
+import LosersLayoutPreview from './LosersLayoutPreview';
+import FixedAdvanceCheck from './FixedAdvanceCheck';
 import { computeBracketLayout } from '../features/bracket/layout';
 import AnimatedBracketAdvance from './AnimatedBracketAdvance';
 import type { DrawState } from './DrawControl';
@@ -45,6 +47,8 @@ const VIEWS = [
   ['advance', '勝ち上がり（線と顔）'],
   ['winners', 'ウィナーズ'],
   ['losers', 'ルーザーズの進行'],
+  ['losers-layout-preview', 'ルーザーズ表の配置試作（ローカル専用）'],
+  ['losers-new-advance', '新ルーザーズ表の勝ち上がり試作（ローカル専用）'],
   ['pair', 'ペア確定'],
   ['vs', 'VS'],
   ['semi', 'セミファイナル'],
@@ -393,6 +397,8 @@ function AdvancePlay({ teams, replay, onNote, kind }: { teams: FixtureTeam[]; re
 function Scene({ view, data, teams, replay, onNote }: { view: ViewId; data: StageData; teams: FixtureTeam[]; replay: number; onNote(note: string): void }) {
   const [left, right, third, fourth] = teams;
   if (!left || !right || !third || !fourth) return null;
+  if (view === 'losers-layout-preview') return LOCAL_CHECK ? <LosersLayoutPreview teams={teams} /> : <p>この確認画面はローカル専用です。</p>;
+  if (view === 'losers-new-advance') return LOCAL_CHECK ? <FixedAdvanceCheck teams={teams} /> : <p>この確認画面はローカル専用です。</p>;
   const labels = Object.fromEntries(teams.map((team) => [team.id, team.name]));
   const faces = Object.fromEntries(teams.map((team) => [team.id, team.faces]));
   const members = Object.fromEntries(teams.map((team) => [team.id, team.members]));
@@ -486,10 +492,24 @@ export default function VenueCheckPage() {
         <p className="eyebrow">40人 · ダブルイリミネーション</p>
         <h1>表示を確認する</h1>
         <p>仮の20組です。顔は保存済みの写真を使います。各演出は別の窓で開きます。受付の入力や、進行中の大会には影響しません。</p>
+        {LOCAL_CHECK && <div className="venue-check-guide">
+          <h2>まずはここから確認</h2>
+          <p>リンクを押すだけで目的の場面を開きます。試合を最初から進める必要はありません。</p>
+          <ul>
+            <li><a href="/venue-check?view=losers-new-advance" target="_blank" rel="noreferrer">新ルーザーズ表の勝ち上がり試作<br /><small>試合を選び、何度でも再生</small></a></li>
+            <li><a href="/venue-check?view=losers-layout-preview&cards=1" target="_blank" rel="noreferrer">新ルーザーズ表の全体配置<br /><small>進行前・途中・終了後を切り替え</small></a></li>
+            <li><a href="/venue-check?view=advance" target="_blank" rel="noreferrer">現在の勝ち上がり演出<br /><small>ウィナーズ・ルーザーズの試合を選択</small></a></li>
+            <li><a href="/venue-check?view=semi" target="_blank" rel="noreferrer">セミファイナル演出</a></li>
+            <li><a href="/venue-check?view=final" target="_blank" rel="noreferrer">ファイナル演出</a></li>
+            <li><a href="/venue-check?view=again" target="_blank" rel="noreferrer">ファイナルアゲイン演出</a></li>
+          </ul>
+          <p>「新」と書かれた画面は試作です。現在の大会表示にはまだ反映されていません。</p>
+          <h2>すべての確認画面</h2>
+        </div>}
         <p>ペア発表は1人目から、チーム一覧は周回の途中から開きます。VS以降はアナウンスが鳴ります。勝ち上がりは前へ・次へで、まだ演出前の線と顔を止められます。</p>
         {error && <p role="alert">{error}</p>}
         <ul>
-          {VIEWS.map(([id, label]) => (
+          {VIEWS.filter(([id]) => !['losers-layout-preview', 'losers-new-advance'].includes(id) || LOCAL_CHECK).map(([id, label]) => (
             <li key={id}><a href={`/venue-check?view=${id}`} target="_blank" rel="noreferrer">{label}</a></li>
           ))}
         </ul>

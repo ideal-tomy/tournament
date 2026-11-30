@@ -43,7 +43,8 @@ export async function buildVenueAdvances(teamIds: string[], limit = 6): Promise<
     const teamA = teamName(data, match.opponent1?.id);
     const teamB = teamName(data, match.opponent2?.id);
     if (!teamA || !teamB) break;
-    const manager = createManagerFromSnapshot(snapshot);
+    // brackets-memory-db は渡されたデータを参照するため、演出用の before を保護する。
+    const manager = createManagerFromSnapshot(structuredClone(snapshot));
     await manager.update.match({
       id: match.id,
       opponent1: { result: 'win' },
