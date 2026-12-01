@@ -44,6 +44,8 @@ export default function DrawControl({administration,onAuthRequired,sessionVersio
  const operation=useRef<{path:string;body:{requestId:string;expectedVersion:number;winnerSlot?:number}}|null>(null);
  const closeCommand=useRef<{requestId:string;expectedRevision:number}|null>(null);
  const command=useRef<{requestId:string;expectedVersion:number}|null>(null);
+ // ポーリングで時刻や操作可能状態だけが変わっても、発表データを作り直さない。
+ const presentationKey=JSON.stringify([state?.session,state?.participants,state?.teams]);
  const presentation=useMemo(()=>{
   if(!state?.session)return null;
   try{
@@ -52,7 +54,7 @@ export default function DrawControl({administration,onAuthRequired,sessionVersio
    const teamLabels=[...state.teams].sort((a,b)=>a.seed-b.seed).map(team=>team.name.trim()||null);
    return {data:{sessionId:state.session.id,teamSize:2,participants,teamLabels} satisfies DrawPresentationData,error:''};
   }catch(reason){return {data:null,error:reason instanceof Error?reason.message:'演出データが不正です。'};}
- },[state]);
+ },[presentationKey]);
  async function closeReception(){if(!state||busy)return;setBusy(true);setCommandError('');closeCommand.current??={requestId:crypto.randomUUID(),expectedRevision:state.checkinRevision};
   try{await api('/api/checkin/close',{method:'POST',body:JSON.stringify(closeCommand.current)});closeCommand.current=null;refresh();}
   catch(reason){setCommandError(reason instanceof Error?reason.message:'受付終了に失敗しました。');if(reason instanceof ApiError){if(reason.status===401)onAuthRequired();else if(reason.status<500)closeCommand.current=null;}}

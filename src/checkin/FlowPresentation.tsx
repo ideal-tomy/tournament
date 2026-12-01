@@ -5,7 +5,7 @@ import FixedLosersAdvance from './FixedLosersAdvance';
 import { venueNextMatchId, venuePulseMatchIds } from '../features/bracket/bracketCamera';
 import { getMatchBracketKind } from '../features/progression/tiers';
 import { toStageData } from '../features/bracket/stageData';
-import { resolveLoserDropPlacement } from '../features/bracket/resultAdvance';
+import { maskUnrevealedAdvances, resolveLoserDropPlacement } from '../features/bracket/resultAdvance';
 import { ratedName, toPresentationTeam } from './presentationAdapter';
 import type { CourtSpotlight, DrawState } from './DrawControl';
 import { portraitUrlFor } from './portraitCache';
@@ -29,9 +29,9 @@ function dropLabelFor(kind: string | undefined) {
   return kind === 'winner' ? 'ルーザーへ→' : '敗退→';
 }
 
-function winnersRail(state: DrawState) {
+function winnersRail(state: DrawState, data?: ReturnType<typeof toStageData>) {
   if (!state.bracket || boardSideFor(state) !== 'losers') return null;
-  const ids = getActiveWinnersTeamIds(toStageData(state.bracket));
+  const ids = getActiveWinnersTeamIds(data ?? toStageData(state.bracket));
   const teams = ids.map((id) => state.teams.find((team) => team.id === id)).filter((team): team is NonNullable<typeof team> => !!team);
   if (!teams.length) return null;
   return (
@@ -113,6 +113,11 @@ export function SavedBracket({
 }) {
   if (!state.bracket) return null;
   const data = toStageData(state.bracket);
+  const revealedMatchIds = new Set(state.flow?.revealedMatchIds ?? []);
+  const visualData = maskUnrevealedAdvances(
+    data,
+    revealedMatchIds,
+  );
   const side = boardSideFor(state);
   const current = state.flow?.currentMatch;
   if (side === 'grand_final' && current?.teamA && current?.teamB) {
@@ -136,7 +141,11 @@ export function SavedBracket({
   const matchesSide = (kind: string) => side === 'losers' ? kind === 'loser' : side === 'grand_final' ? kind === 'grand_final' : kind === 'winner';
   const liveMatchIds = boards.flatMap((board) => (board.stage === 'live' && board.match && matchesSide(board.match.kind) ? [board.match.id] : []));
   const calledMatchIds = boards.flatMap((board) => (board.stage === 'call' && board.match && matchesSide(board.match.kind) ? [board.match.id] : []));
-  const resultMatchIds = boards.flatMap((board) => (board.stage === 'result' && board.match && matchesSide(board.match.kind) ? [board.match.id] : []));
+  const resultMatchIds = boards.flatMap((board) =>
+    board.stage === 'result' && board.match && matchesSide(board.match.kind) && revealedMatchIds.has(board.match.id)
+      ? [board.match.id]
+      : [],
+  );
   const pulseMatchIds = venuePulseMatchIds({
     liveMatchIds,
     resultMatchIds,
@@ -146,7 +155,7 @@ export function SavedBracket({
   if (side === 'losers') {
     const presentation = state.flow?.resultPresentation;
     const loserId = state.flow?.loserTeamId;
-    if (presentation?.beforeBracket && loserId && presentation.match.kind === 'winner') {
+    if (presentation?.beforeBracket && loserId && presentation.match.kind === 'winner' && revealedMatchIds.has(presentation.match.id)) {
       const drop = resolveLoserDropPlacement(
         toStageData(presentation.beforeBracket),
         data,
@@ -156,7 +165,7 @@ export function SavedBracket({
       if (drop && !pulseMatchIds.includes(drop.targetMatchId)) pulseMatchIds.push(drop.targetMatchId);
     }
     for (const board of boards) {
-      if (board.stage !== 'result' || !board.match || board.match.kind !== 'winner' || !board.loserTeamId || !presentation?.beforeBracket) continue;
+      if (board.stage !== 'result' || !board.match || board.match.kind !== 'winner' || !board.loserTeamId || !presentation?.beforeBracket || !revealedMatchIds.has(board.match.id)) continue;
       const drop = resolveLoserDropPlacement(
         toStageData(presentation.beforeBracket),
         data,
@@ -193,7 +202,7 @@ export function SavedBracket({
           <LocalFixedLosersBoard
             eventId={state.eventId}
             snapshot={state.bracket}
-            data={data}
+            data={visualData}
             faceUrlByTeamId={faceUrlByTeamId}
             labelByTeamId={labelByTeamId}
             liveMatchIds={liveMatchIds}
@@ -204,7 +213,7 @@ export function SavedBracket({
           />
         ) : (
           <BracketView
-            data={data}
+            data={visualData}
             boardSide={side}
             omitCompleted={side === 'winners' ? false : omitCompleted}
             activeRound={
@@ -218,7 +227,7 @@ export function SavedBracket({
             memberNamesByTeamId={memberNamesByTeamId}
           />
         )}
-        {winnersRail(state)}
+        {winnersRail(state, visualData)}
       </div>
     </div>
   );

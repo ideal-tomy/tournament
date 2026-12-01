@@ -11,7 +11,7 @@ import { toStageData } from './stageData';
 import { Status } from 'brackets-model';
 
 describe('ルーザーズの試合骨格', () => {
-  for (const count of [8, 12, 20]) {
+  for (const count of [8, 12, ...Array.from({ length: 16 }, (_, index) => index + 17)]) {
     it(`${count}組の仮進行中も骨格と接続が同じ`, async () => {
       const ids = Array.from({ length: count }, (_, index) => `team-${index + 1}`);
       const steps = await buildVenueAdvancesToEnd(ids);
@@ -79,8 +79,8 @@ describe('ルーザーズの試合骨格', () => {
     }
   }, 30000);
 
-  it('20組のW試合でどちらが負けてもエンジンが示すLの枠に入る', async () => {
-    const ids = Array.from({ length: 20 }, (_, index) => `team-${index + 1}`);
+  it.each([20, 21])('%i組のW試合でどちらが負けてもエンジンが示すLの枠に入る', async (count) => {
+    const ids = Array.from({ length: count }, (_, index) => `team-${index + 1}`);
     const steps = await buildVenueAdvancesToEnd(ids);
     const derived = await deriveLosersSkeleton(steps[0].before);
     if (!derived.ok) throw new Error(derived.reason);

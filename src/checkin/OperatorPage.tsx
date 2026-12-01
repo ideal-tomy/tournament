@@ -203,11 +203,15 @@ function BoardCard({ state, board, busy, pick, fillable, blockedLabel, choices, 
     {state.flow?.championTeamId && board.stage === 'result' && board.showing && (
       <button className="primary" disabled>会場で勝者演出中…</button>
     )}
-    {(board.stage === 'idle' || board.stage === 'call') && choices.length > 0 && <details className="op-hint">
-      <summary>別の試合にする</summary>
-      {choices.map(choice => <button key={choice.id} className="op-link-button" disabled={busy} onClick={() => onChoose(choice.id)}>
-        {choice.priority ? '優先 · ' : ''}{choice.roundName} · {teamName(choice.teamA)} 対 {teamName(choice.teamB)} · {choice.playedA}試合 {choice.restMinA}分 / {choice.playedB}試合 {choice.restMinB}分
-      </button>)}
+    {(board.stage === 'idle' || board.stage === 'call') && choices.length > 0 && <details className="op-match-options">
+      <summary>候補から試合を選ぶ</summary>
+      <div className="op-match-options-list">
+        {choices.map(choice => <button key={choice.id} className={`op-match-option${choice.priority ? ' is-priority' : ''}`} disabled={busy} aria-pressed={choice.id === match?.id} onClick={() => onChoose(choice.id)}>
+          <span className="op-match-option-round">{choice.priority ? 'おすすめ · ' : ''}{choice.roundName} · Match {choice.id + 1}</span>
+          <span className="op-match-option-teams">{teamName(choice.teamA)} <b>VS</b> {teamName(choice.teamB)}</span>
+          <span className="op-match-option-rest">試合数 {choice.playedA}・{choice.playedB} ／ 休憩 {choice.restMinA}分・{choice.restMinB}分</span>
+        </button>)}
+      </div>
     </details>}
   </section>;
 }

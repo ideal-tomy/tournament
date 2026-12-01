@@ -4,9 +4,9 @@ import { bedOverlapSec, BED_LOOP_CROSSFADE_SEC, BED_PAIR_LOOP_CROSSFADE_SEC, res
 const idle = { review: null, scene: 'idle', hasSession: true, photoError: false } as const;
 
 describe('resolveVenueBed', () => {
-  it('loops the waiting track on every stage except the pair announcement', () => {
-    expect(resolveVenueBed({ ...idle, hasSession: false, scene: undefined })).toBe('opening');
-    expect(resolveVenueBed(idle)).toBe('opening');
+  it('uses the pre-pair bed only before draw and the opening bed once the show is on', () => {
+    expect(resolveVenueBed({ ...idle, hasSession: false, scene: undefined })).toBe('prePair');
+    expect(resolveVenueBed(idle)).toBe('prePair');
     expect(resolveVenueBed({ ...idle, scene: 'draw' })).toBe('pair');
     for (const scene of ['bracket', 'vs_card', 'interval', 'match_live', 'result', 'award', 'finished'] as const) {
       expect(resolveVenueBed({ ...idle, scene })).toBe('opening');
@@ -114,7 +114,7 @@ describe('setPresentationBed', () => {
       removeEventListener: () => undefined,
     });
 
-    setPresentationBed('opening');
+    setPresentationBed('prePair');
     await Promise.resolve();
     expect(audios).toHaveLength(1);
     expect(audios[0].loop).toBe(false);
@@ -221,7 +221,7 @@ describe('setPresentationBed', () => {
       removeEventListener: () => undefined,
     });
 
-    setPresentationBed('opening');
+    setPresentationBed('prePair');
     await Promise.resolve();
     const playing = audios.find((audio) => !audio.paused);
     expect(playing?.loop).toBe(false);

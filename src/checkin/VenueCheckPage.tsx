@@ -30,8 +30,9 @@ import DrawStage from '../features/presentation/scenes/DrawStage';
 import PairConfirmed from '../features/presentation/scenes/PairConfirmed';
 import VsBoard, { type VsCallout } from '../features/presentation/vsBoard/VsBoard';
 
-const TEAM_COUNT = 20;
 const LOCAL_CHECK = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+// 人数の確認はローカルの仮データだけに限定し、実際の大会を変更しない。
+const TEAM_COUNT = LOCAL_CHECK && new URLSearchParams(location.search).get('teams') === '21' ? 21 : 20;
 
 interface FixtureTeam {
   id: string;
@@ -449,7 +450,7 @@ function Stage({ label, note, onReplay, children }: { label: string; note?: stri
   return (
     <div className="venue-check-stage">
       <div className="venue-check-tools">
-        <a href="/venue-check">一覧</a>
+        <a href={`/venue-check${TEAM_COUNT === 21 ? '?teams=21' : ''}`}>一覧</a>
         <button type="button" onClick={onReplay}>もう一度</button>
         {note && <span>{note}</span>}
       </div>
@@ -489,16 +490,17 @@ export default function VenueCheckPage() {
   if (!view) {
     return (
       <section className="venue-check-menu">
-        <p className="eyebrow">40人 · ダブルイリミネーション</p>
+        <p className="eyebrow">{TEAM_COUNT * 2}人 · ダブルイリミネーション</p>
         <h1>表示を確認する</h1>
-        <p>仮の20組です。顔は保存済みの写真を使います。各演出は別の窓で開きます。受付の入力や、進行中の大会には影響しません。</p>
+        {LOCAL_CHECK && <p><a href={`/venue-check${TEAM_COUNT === 21 ? '' : '?teams=21'}`}>{TEAM_COUNT === 21 ? '40人・20ペアで確認' : '42人・21ペアで確認'}</a></p>}
+        <p>仮の{TEAM_COUNT}組です。顔は保存済みの写真を使います。各演出は別の窓で開きます。受付の入力や、進行中の大会には影響しません。</p>
         {LOCAL_CHECK && <div className="venue-check-guide">
           <h2>まずはここから確認</h2>
           <p>リンクを押すだけで目的の場面を開きます。試合を最初から進める必要はありません。</p>
           <ul>
-            <li><a href="/venue-check?view=losers-new-advance" target="_blank" rel="noreferrer">新ルーザーズ表の勝ち上がり試作<br /><small>試合を選び、何度でも再生</small></a></li>
-            <li><a href="/venue-check?view=losers-layout-preview&cards=1" target="_blank" rel="noreferrer">新ルーザーズ表の全体配置<br /><small>進行前・途中・終了後を切り替え</small></a></li>
-            <li><a href="/venue-check?view=advance" target="_blank" rel="noreferrer">現在の勝ち上がり演出<br /><small>ウィナーズ・ルーザーズの試合を選択</small></a></li>
+            <li><a href={`/venue-check?view=losers-new-advance${TEAM_COUNT === 21 ? '&teams=21' : ''}`} target="_blank" rel="noreferrer">新ルーザーズ表の勝ち上がり試作<br /><small>試合を選び、何度でも再生</small></a></li>
+            <li><a href={`/venue-check?view=losers-layout-preview&cards=1${TEAM_COUNT === 21 ? '&teams=21' : ''}`} target="_blank" rel="noreferrer">新ルーザーズ表の全体配置<br /><small>進行前・途中・終了後を切り替え</small></a></li>
+            <li><a href={`/venue-check?view=advance${TEAM_COUNT === 21 ? '&teams=21' : ''}`} target="_blank" rel="noreferrer">現在の勝ち上がり演出<br /><small>ウィナーズ・ルーザーズの試合を選択</small></a></li>
             <li><a href="/venue-check?view=semi" target="_blank" rel="noreferrer">セミファイナル演出</a></li>
             <li><a href="/venue-check?view=final" target="_blank" rel="noreferrer">ファイナル演出</a></li>
             <li><a href="/venue-check?view=again" target="_blank" rel="noreferrer">ファイナルアゲイン演出</a></li>
@@ -510,7 +512,7 @@ export default function VenueCheckPage() {
         {error && <p role="alert">{error}</p>}
         <ul>
           {VIEWS.filter(([id]) => !['losers-layout-preview', 'losers-new-advance'].includes(id) || LOCAL_CHECK).map(([id, label]) => (
-            <li key={id}><a href={`/venue-check?view=${id}`} target="_blank" rel="noreferrer">{label}</a></li>
+            <li key={id}><a href={`/venue-check?view=${id}${TEAM_COUNT === 21 ? '&teams=21' : ''}`} target="_blank" rel="noreferrer">{label}</a></li>
           ))}
         </ul>
       </section>
@@ -520,7 +522,7 @@ export default function VenueCheckPage() {
   return (
     <Stage label={label} note={note} onReplay={() => setReplay((value) => value + 1)}>
       {error && <p role="alert">{error}</p>}
-      {!ready && !error && <p role="status">40人の表を組んでいます…</p>}
+      {!ready && !error && <p role="status">{TEAM_COUNT * 2}人の表を組んでいます…</p>}
       {ready && <Scene view={view} data={ready.data} teams={ready.teams} replay={replay} onNote={setNote} />}
     </Stage>
   );

@@ -57,6 +57,17 @@
 .losers-gf{position:absolute;z-index:1;display:grid;place-items:center;box-sizing:border-box;border:2px dashed #fbbf24;border-radius:10px;background:#1a1408;color:#fde68a;font-size:14px;font-weight:900;letter-spacing:.08em;white-space:nowrap;word-break:keep-all}
 .losers-track.is-framed{transition:none}
 @media(prefers-reduced-motion:reduce){.losers-track{transition:none}}
+.op-match-options{margin-top:12px;border-top:1px solid #29415a;padding-top:10px}
+.op-match-options>summary{cursor:pointer;color:#b9d6f4;font-weight:800}
+.op-match-options-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px;margin-top:10px}
+.op-match-option{display:grid;gap:5px;padding:10px 12px;border:1px solid #36516d;border-radius:10px;background:#0b1726;color:#f8fafc;text-align:left;cursor:pointer}
+.op-match-option:hover,.op-match-option:focus-visible{border-color:#38bdf8;outline:2px solid #38bdf8;outline-offset:1px}
+.op-match-option.is-priority{border-color:#fbbf24;background:#172033}
+.op-match-option-round{color:#67e8f9;font-size:.85em;font-weight:800}
+.op-match-option-teams{font-weight:900;line-height:1.5;overflow-wrap:anywhere}
+.op-match-option-teams b{color:#fbbf24;padding:0 .35em}
+.op-match-option-rest{color:#cbd5e1;font-size:.8em}
+.bracket-layout-error{align-self:center;justify-self:center;margin:auto;padding:1em;border:1px solid #f87171;border-radius:10px;background:#24151a;color:#fee2e2;font-weight:800;text-align:center}
 .losers-bracket-fade{animation:losers-bracket-in .4s ease-out both}
 @keyframes losers-bracket-in{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.losers-bracket-fade{animation:none}}
@@ -101,3 +112,4 @@
 .venue-check-tools{position:absolute;z-index:60;top:12px;left:12px;display:flex;gap:8px}
 .venue-check-tools a,.venue-check-tools button,.venue-check-tools span{color:#e2e8f0;background:#0f172acc;border:0;border-radius:8px;padding:6px 10px;font-size:14px;text-decoration:none;cursor:pointer;word-break:keep-all}
 .venue-pair{position:relative;height:100%}
+.draw-team-cycle{display:flex;flex:none;height:100%;padding-right:10vw;box-sizing:content-box}.draw-team-column{display:flex;flex:none;flex-direction:column;justify-content:center;gap:28px;width:50vw;height:100%;padding:36px 3vw;box-sizing:border-box}.draw-team-column .draw-team-row{justify-content:center}

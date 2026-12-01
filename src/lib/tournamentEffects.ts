@@ -46,8 +46,11 @@ export const TOURNAMENT_EFFECTS = {
     cardOpen: audioFile('トランプが開かれたとき.mp3'),
     teamConfirm: audioFile('team-confirm.mp3'),
     pairImpact: audioFile('audiopapkin-sound-design-elements-impact-sfx-ps-130-420088.mp3'),
-    opening: audioFile('289376547.m4a'),
-  /** セミファイナル開始以降の会場BGM。 */
+    /** 待機・オープニングからペア発表直前まで。 */
+    prePair: audioFile('289376547.m4a'),
+    /** ペア発表後〜セミファイナル手前の通常進行。 */
+    opening: audioFile('オープニング.mp3'),
+    /** セミファイナル開始以降の会場BGM。 */
     final: audioFile('final.m4a'),
     pair: audioFile('ペア.mp3'),
     challenger: audioFile('announce-challenger-en-jp.mp3'),

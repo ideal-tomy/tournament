@@ -13,6 +13,7 @@ export const TWENTY_WAIT = {
 
 export const TWENTY_REASON = {
   first: '初戦同士',
+  balance: '試合数の偏りを抑える',
   avoidBack: '連戦を避けた',
   rest: '休憩が長いほう',
   order: '同じ条件なので下の回戦',
@@ -52,22 +53,27 @@ export interface TwentyInput {
   now: number;
 }
 
+/** 32枠 DE 大会の2台並行進行（従来は20チーム固定だったが、BYE ありの17〜32も同じ） */
+const PARALLEL_DE_MIN_TEAMS = 17;
+
 export function isTwentyDe(data: StageData): boolean {
-  return data.participant.length === 20 && data.group.some((group) => group.number === 2);
+  return (
+    data.group.some((group) => group.number === 2) && data.participant.length >= PARALLEL_DE_MIN_TEAMS
+  );
 }
 
-/** 無敗が4チームになるウィナーズの回。32枠なら3。 */
+/** 無敗4チームの準決勝へ入る前まで進めるウィナーズの回。 */
 export function winnersFieldRound(data: StageData): number {
-  const firstRound = data.match.filter(
-    (match) => getMatchBracketKind(data, match) === 'winner' && getMatchRoundLabel(data, match) === 1,
-  ).length;
-  let remaining = Math.max(2, firstRound * 2);
-  let round = 0;
-  while (remaining > 4) {
-    remaining /= 2;
-    round += 1;
-  }
-  return round;
+  // BYE が多い大会では1回戦の実試合数が少なくなる。
+  // 実試合数から枠数を逆算すると、21組の32枠表を1回戦だけと誤認してしまう。
+  // ブラケットに定義されたウィナーズ回戦数から準決勝の2回前までを許可する。
+  const lastRound = Math.max(
+    1,
+    ...data.match
+      .filter((match) => getMatchBracketKind(data, match) === 'winner')
+      .map((match) => getMatchRoundLabel(data, match)),
+  );
+  return Math.max(1, lastRound - 2);
 }
 
 function teamId(data: StageData, match: BMMatch, slot: 0 | 1): string | null {
@@ -128,7 +134,8 @@ export function effectivePhase(data: StageData, stored: TwentyPhase): TwentyPhas
 function allowed(data: StageData, match: BMMatch, phase: TwentyPhase): boolean {
   const kind = getMatchBracketKind(data, match);
   const round = getMatchRoundLabel(data, match);
-  if (phase === 'A') return kind === 'winner' && round <= winnersFieldRound(data);
+  // 全チームの初戦を優先しつつ、成立した敗者戦は勝者側の全体ラウンド完了を待たず並行候補にする。
+  if (phase === 'A') return kind === 'loser' || (kind === 'winner' && round <= winnersFieldRound(data));
   if (phase === 'B') return kind === 'loser';
   return kind === 'winner' || kind === 'loser' || kind === 'grand_final';
 }
@@ -151,6 +158,12 @@ interface Ranked {
 function compare(phase: TwentyPhase, a: Ranked, b: Ranked): number {
   if (a.fresh !== b.fresh) return a.fresh - b.fresh;
   if (a.back !== b.back) return a.back - b.back;
+  const maxGamesA = Math.max(a.playedA, a.playedB);
+  const maxGamesB = Math.max(b.playedA, b.playedB);
+  if (maxGamesA !== maxGamesB) return maxGamesA - maxGamesB;
+  const totalGamesA = a.playedA + a.playedB;
+  const totalGamesB = b.playedA + b.playedB;
+  if (totalGamesA !== totalGamesB) return totalGamesA - totalGamesB;
   if (a.minRest !== b.minRest) return b.minRest - a.minRest;
   if (phase === 'C' && a.kind !== b.kind && a.sideWait !== b.sideWait) return b.sideWait - a.sideWait;
   if (a.kind === b.kind && a.round !== b.round) return a.round - b.round;
@@ -162,6 +175,12 @@ function reasonFor(top: Ranked, rest: Ranked[]): TwentyReason {
   if (top.fresh === 0) return TWENTY_REASON.first;
   if (top.back === 1) return TWENTY_REASON.backToBack;
   if (rest.some((row) => row.back === 1)) return TWENTY_REASON.avoidBack;
+  if (rest.some((row) => Math.max(row.playedA, row.playedB) !== Math.max(top.playedA, top.playedB))) {
+    return TWENTY_REASON.balance;
+  }
+  if (rest.some((row) => row.playedA + row.playedB !== top.playedA + top.playedB)) {
+    return TWENTY_REASON.balance;
+  }
   if (rest.some((row) => row.minRest !== top.minRest)) return TWENTY_REASON.rest;
   return TWENTY_REASON.order;
 }
@@ -230,7 +249,8 @@ export function selectTwenty(input: TwentyInput): TwentyView {
       playedB: counts.get(teams[1]) ?? 0,
       restA,
       restB,
-      fresh: (counts.get(teams[0]) ?? 0) === 0 && (counts.get(teams[1]) ?? 0) === 0 ? 0 : 1,
+      // 未出場チームが2組いるカードを最優先し、片方だけ未出場も次点にする。
+      fresh: Number((counts.get(teams[0]) ?? 0) > 0) + Number((counts.get(teams[1]) ?? 0) > 0),
       back: teams.some((id) => justFinished.has(id)) ? 1 : 0,
       minRest: Math.min(restA, restB),
       sideWait: input.now - (sideLast.get(kind) ?? input.openedAt),
@@ -283,6 +303,9 @@ export function reassignCall(input: TwentyInput, boardMatchId: number | null, ma
   const reserved = new Set(input.reservedMatchIds);
   if (boardMatchId != null) reserved.delete(boardMatchId);
   const view = selectTwenty({ ...input, reservedMatchIds: reserved });
-  if (!view.manual || !view.candidates.some((row) => row.match.id === matchId)) return null;
+  if (
+    !view.manual ||
+    !view.candidates.some((row) => row.match.id === matchId && getMatchBracketKind(input.data, row.match) !== 'grand_final')
+  ) return null;
   return matchId;
 }

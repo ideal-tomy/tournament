@@ -29,6 +29,9 @@ export default function DrawStage({
 }: DrawStageProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const finishedRef = useRef(false);
+  // 一度再生を開始した演出は、サーバーの定期更新で途中へ再シークしない。
+  // 新しい発表は親の key により別のコンポーネントとして始まる。
+  const initialStartAtSeconds = useRef(startAtSeconds);
   const teams = useMemo(
     () => groupDrawParticipants(data.participants, data.teamSize),
     [data],
@@ -65,7 +68,7 @@ export default function DrawStage({
       const shortGrid = root.querySelector<HTMLElement>('.draw-short-grid');
       const intro = root.querySelector<HTMLElement>('.draw-intro');
       const seconds=(key:DrawAnimationTimingKey)=>drawSeconds(key,timingPreset);
-      const resumeAt = drawResumeSeconds(startAtSeconds, timingPreset);
+      const resumeAt = drawResumeSeconds(initialStartAtSeconds.current, timingPreset);
       const tl = gsap.timeline({ onComplete: () => void finish() });
       // seek() with events replays every passed callback at once; keep restores silent.
       let restoring = false;
@@ -173,7 +176,7 @@ export default function DrawStage({
 
         const summaryAt = tl.duration();
         const track = summary?.querySelector<HTMLElement>('.draw-team-marquee-track');
-        const pageCount = Math.max(1, Math.ceil(teams.length / 4));
+        const cycle = track?.querySelector<HTMLElement>('.draw-team-cycle');
         const gateSec = estimateTeamSummaryMs(teams.length, timingPreset) / 1000 - seconds('summaryEnter');
         const pageSec = seconds('summaryPageTravel');
         marqueeStart = summaryAt + seconds('summaryEnter');
@@ -185,12 +188,13 @@ export default function DrawStage({
             ease: 'back.out(1.4)',
           }, summaryAt);
         tl.set('.draw-reveal-layer', { autoAlpha: 0 }, summaryAt);
-        if (track && pageCount > 0 && pageSec > 0) {
-          const pageWidth = () => track.querySelector<HTMLElement>('.draw-team-page')?.offsetWidth || summary?.clientWidth || window.innerWidth || 1920;
+        if (track && cycle && pageSec > 0) {
+          const cycleWidth = () => cycle.offsetWidth;
+          const screenWidth = () => summary?.clientWidth || window.innerWidth || 1920;
           gsap.set(track, { x: 0 });
           marquee = gsap.fromTo(track, { x: 0 }, {
-            x: () => -pageCount * pageWidth(),
-            duration: Math.max(pageSec * pageCount, 0.1),
+            x: () => -cycleWidth(),
+            duration: Math.max(pageSec * cycleWidth() / screenWidth(), 0.1),
             ease: 'none',
             repeat: -1,
             paused: true,
@@ -252,7 +256,6 @@ export default function DrawStage({
     restoreCompleted,
     data,
     onComplete,
-    startAtSeconds,
   ]);
 
   return (
@@ -299,16 +302,15 @@ export default function DrawStage({
         <p className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 text-sm font-black tracking-[0.45em] text-amber-300">TEAMS CONFIRMED</p>
         <div className="draw-team-marquee">
           <div className="draw-team-marquee-track">
-            {[0, 1].flatMap((copy) =>
-              Array.from({ length: Math.max(1, Math.ceil(teams.length / 4)) }, (_, page) => {
-                const slice = teams.slice(page * 4, page * 4 + 4);
-                const rows = slice.length === 2 ? [[slice[0]], [slice[1]]] : [slice.slice(0, 2), slice.slice(2)].filter((row) => row.length);
-                return (
-                  <div className="draw-team-page" key={`page-${copy}-${page}`}>
-                    {rows.map((row, rowIndex) => (
-                      <div className="draw-team-row" key={rowIndex}>
-                        {row.map((members) => {
-                          const teamIndex = page * 4 + slice.indexOf(members);
+            {[0, 1].map((copy) => (
+              <div className="draw-team-cycle" key={`cycle-${copy}`} aria-hidden={copy === 1 || undefined}>
+                {Array.from({ length: Math.ceil(teams.length / 2) }, (_, column) => (
+                  <div className="draw-team-column" key={`column-${copy}-${column}`}>
+                    {[0, 1].map((rowIndex) => {
+                      const teamIndex = column * 2 + rowIndex;
+                      const members = teams[teamIndex];
+                      return <div className="draw-team-row" key={rowIndex}>
+                        {members && (() => {
                           return (
                             <div key={`${copy}-${members.map((member) => member.id).join('-')}`} className="draw-team-card">
                               <div className="names relative">
@@ -326,13 +328,13 @@ export default function DrawStage({
                               />
                             </div>
                           );
-                        })}
-                      </div>
-                    ))}
+                        })()}
+                      </div>;
+                    })}
                   </div>
-                );
-              }),
-            )}
+                ))}
+              </div>
+            ))}
           </div>
         </div>
       </div>

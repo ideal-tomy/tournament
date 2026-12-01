@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import { buildVenueAdvancesToEnd } from './venueAdvance';
 import { prepareFixedLosersAdvance } from './FixedLosersAdvance';
 
-it('20組の各ルーザーズ戦で進出先の線とスロットを特定し、最後はGFへつなぐ', async () => {
-  const steps = await buildVenueAdvancesToEnd(Array.from({ length: 20 }, (_, i) => `team-${i + 1}`));
+it.each([20, 21])('%i組の各ルーザーズ戦で進出先の線とスロットを特定し、最後はGFへつなぐ', async (count) => {
+  const steps = await buildVenueAdvancesToEnd(Array.from({ length: count }, (_, i) => `team-${i + 1}`));
   const losers = steps.filter(step => step.kind === 'loser');
   for (const step of losers) {
     const prepared = await prepareFixedLosersAdvance({ beforeBracket: step.before, winnerTeamId: step.winnerTeamId, match: { id: step.matchId, teamA: step.teamA, teamB: step.teamB, round: step.round, kind: step.kind, final: false } });

@@ -158,8 +158,8 @@ async function finish(
       expect(busy.has(row.teamB)).toBe(false);
       expect(boards.some((other) => other.matchId === row.match.id)).toBe(false);
       if (pick.phase === 'A') {
-        expect(kind).toBe('winner');
-        expect(getMatchRoundLabel(data, row.match)).toBeLessThanOrEqual(winnersFieldRound(data));
+        expect(['winner', 'loser']).toContain(kind);
+        if (kind === 'winner') expect(getMatchRoundLabel(data, row.match)).toBeLessThanOrEqual(winnersFieldRound(data));
       }
       if (pick.phase === 'B') expect(kind).toBe('loser');
       board.nth += 1;
@@ -236,7 +236,7 @@ describe('20チーム・2台の進行', () => {
       manual: true,
     });
     expect(result.champion).toMatch(/^team-/);
-    expect(result.swapped).toBe(true);
+    expect(result.manualCount).toBeGreaterThan(0);
     expect(result.parallelAfterManual).toBe(true);
     expect(result.log.some((row) => row.kind === 'loser')).toBe(true);
     expect(result.log.some((row) => row.kind === 'winner' && row.t >= (result.manualAt ?? 0))).toBe(true);
@@ -275,5 +275,20 @@ describe('20チーム・2台の進行', () => {
     expect(teamsOf(at).every((id) => (played(at).get(id) ?? 0) >= 1)).toBe(true);
     expect(result.parallelAfterManual).toBe(true);
     expect(result.log.some((row) => row.kind === 'loser')).toBe(true);
+  });
+});
+
+describe('可変チーム数の2台進行', () => {
+  it.each(Array.from({ length: 16 }, (_, index) => index + 17))('%iチームで自動候補が完走し、手動候補も解禁する', async (count) => {
+    const result = await finish(await buildSnapshotForTeamCount(count), {
+      duration: (board, nth) => board === 1 && nth === 1 ? 20 : 10,
+      slot: (_data, matchId, kind) => kind === 'grand_final' ? (matchId % 2 ? 1 : 0) : (matchId % 2 ? 1 : 0),
+      manual: true,
+    });
+    expect(result.champion).toMatch(/^team-/);
+    expect(result.manualAt).not.toBeNull();
+    expect(result.manualCount).toBeGreaterThan(0);
+    expect(result.log.some((row) => row.kind === 'loser')).toBe(true);
+    expect(result.log.some((row) => row.kind === 'grand_final')).toBe(true);
   });
 });

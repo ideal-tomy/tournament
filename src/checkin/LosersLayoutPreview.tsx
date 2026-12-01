@@ -60,7 +60,7 @@ export default function LosersLayoutPreview({ teams }: { teams: Team[] }) {
       <button type="button" disabled={!index} onClick={() => setIndex(index - 1)}>前の状態</button>
       <button type="button" disabled={index === model.steps.length} onClick={() => setIndex(index + 1)}>次の状態</button>
       <button type="button" onClick={() => setVenueCards(value => !value)}>{venueCards ? '配置試作に戻す' : '会場カードで表示'}</button>
-      <span>仮の20組。全結果を使って骨格を確定しています。実大会や演出への適用前の確認用です。</span>
+      <span>仮の{teams.length}組。全結果を使って骨格を確定しています。実大会や演出への適用前の確認用です。</span>
     </div>
     {venueCards ? <div className="losers-preview-venue">{fixedBoard ? <LosersColumnBoard data={data} layoutOverride={fixedBoard} faceUrlByTeamId={Object.fromEntries(teams.map(team => [team.id, team.faces]))} labelByTeamId={Object.fromEntries(teams.map(team => [team.id, team.name]))} /> : <p role="alert">固定配置と試合情報を一致させられません。</p>}</div> : <div className="losers-preview-scroll"><div className="losers-preview-board" style={{ width: layout.width, height: layout.height }}>
       <svg width={layout.width} height={layout.height} aria-hidden="true">{layout.connectors.map(link => {

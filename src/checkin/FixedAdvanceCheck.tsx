@@ -58,7 +58,7 @@ export default function FixedAdvanceCheck({ teams }: { teams: Team[] }) {
     return { step, data, board, edge, slot };
   }, [model, index]);
   if (error) return <p role="alert">{error}</p>;
-  if (!model || !current) return <p role="status">40人・20ペアの試合を準備しています…</p>;
+  if (!model || !current) return <p role="status">{teams.length * 2}人・{teams.length}ペアの試合を準備しています…</p>;
   const { step, data, board, edge, slot } = current;
   if (!board || !edge || slot == null) return <p role="alert">この試合の進出先を確認できません。別の試合を選んでください。</p>;
   return <div className="fixed-advance-check">
@@ -66,7 +66,7 @@ export default function FixedAdvanceCheck({ teams }: { teams: Team[] }) {
       <strong>新ルーザーズ表・勝ち上がり試作</strong>
       <label>試合 <select value={index} onChange={event => setIndex(Number(event.target.value))}>{model.steps.map((item, i) => <option key={item.matchId} value={i}>L{item.round}回戦・試合 {item.matchId + 1}</option>)}</select></label>
       <button type="button" onClick={() => setReplay(value => value + 1)}>この試合をもう一度</button>
-      <span>仮の20ペア／本番未反映／勝利画面の後から再生</span>
+      <span>仮の{teams.length}ペア／本番未反映／勝利画面の後から再生</span>
     </div>
     <div className="fixed-advance-board"><LosersColumnBoard data={data} layoutOverride={board} faceUrlByTeamId={Object.fromEntries(teams.map(team => [team.id, team.faces]))} labelByTeamId={Object.fromEntries(teams.map(team => [team.id, team.name]))} frameMatchId={step.matchId} pulseMatchIds={elapsed >= 2 ? [edge.to] : []} previewAdvance={{ fromMatchId: step.matchId, targetMatchId: edge.to, targetSlot: slot, elapsed }} /></div>
   </div>;

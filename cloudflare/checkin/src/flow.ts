@@ -70,7 +70,9 @@ export async function flowView(env:CheckinEnv,projection?:Awaited<ReturnType<typ
  let value=projection;
  if(!value){try{value=await load(env);}catch(error){if(error instanceof ClientError&&error.code==='DRAW_REQUIRED')return null;throw error;}}
  const {scene,snapshot,payload,current}=value,data=toStageData(snapshot);
- const selected=current==null?null:data.match.find(m=>m.id===current);
+ // 2台進行中は古い単独試合IDを表示に流用しない。両画面のカード・ブラケット状態を揃える。
+ const courtScene=scene.scene==='interval'&&payload.courts;
+ const selected=courtScene?null:(current==null?null:data.match.find(m=>m.id===current));
  const takenForPreview=new Set((payload.courts?.boards??[]).flatMap(b=>b.matchId==null?[]:[b.matchId]));
  if(current!=null)takenForPreview.add(current);
  const restingPreview=new Set<string>();
@@ -93,7 +95,10 @@ export async function flowView(env:CheckinEnv,projection?:Awaited<ReturnType<typ
  });
  const describe=(m:typeof data.match[number])=>{const round=getMatchRoundLabel(data,m),kind=getMatchBracketKind(data,m);return {id:m.id,teamA:getSlotTeamUuid(data,m,0),teamB:getSlotTeamUuid(data,m,1),round,roundName:roundName(round,kind),kind,final:isFinalMatch(snapshot,m),callout:calloutFor(kind,round)};};
  const currentMatch=selected?describe(selected):null;
- const boardSide:BoardSide=getBoardSide(data,current);
+ const activeBoardMatchId=courtScene
+  ? (payload.courts!.boards.find(b=>b.stage==='call'||b.stage==='live')?.matchId ?? null)
+  : current;
+ const boardSide:BoardSide=getBoardSide(data,activeBoardMatchId);
  const now=Date.now(),court=scene.scene==='interval'?payload.courts:undefined;
  const lit=court?.spotlights?.find(s=>spotlightBlocks(s,now)&&Date.parse(s.at)<=now);
  const litMatch=lit?data.match.find(m=>m.id===lit.matchId):undefined;
@@ -116,13 +121,15 @@ export async function flowView(env:CheckinEnv,projection?:Awaited<ReturnType<typ
    const info=describe(row.match);
    return {id:row.match.id,roundName:info.roundName,teamA:row.teamA,teamB:row.teamB,playedA:row.playedA,playedB:row.playedB,restMinA:Math.max(0,Math.round(row.restA/60000)),restMinB:Math.max(0,Math.round(row.restB/60000)),priority:row.match.id===priorityId};
   };
+  const courtPriority=selectedView.candidates.find(row=>getMatchBracketKind(data,row.match)!=='grand_final')??null;
   if(payload.championTeamId){nextMatch=null;waitReason='大会終了';}
-  else if(selectedView.priority){nextMatch={id:selectedView.priority.match.id,teamA:selectedView.priority.teamA,teamB:selectedView.priority.teamB};waitReason=null;}
+  else if(courtPriority){nextMatch={id:courtPriority.match.id,teamA:courtPriority.teamA,teamB:courtPriority.teamB};waitReason=null;}
+  else if(selectedView.candidates.some(row=>getMatchBracketKind(data,row.match)==='grand_final')){nextMatch=null;waitReason='決勝は1台に切り替えて行います';}
   else {nextMatch=null;waitReason=selectedView.wait;}
   twenty={phase:selectedView.phase,manual:selectedView.manual,canSwitch:selectedView.canSwitch,promptSwitch:selectedView.promptSwitch,priorityReason:selectedView.priority?.reason??null,choices:payload.courts.boards.filter(b=>b.stage==='idle'||b.stage==='call').map(b=>{
    const without=new Set(reserved);if(b.matchId!=null)without.delete(b.matchId);
    const mine=selectTwenty(twentyClock(payload,data,without,now));
-   return {board:b.board,matches:mine.manual?mine.candidates.map(row=>asRow(row,mine.priority?.match.id??null)).filter(row=>row.id!==b.matchId):[]};
+   return {board:b.board,matches:mine.manual?mine.candidates.filter(row=>getMatchBracketKind(data,row.match)!=='grand_final').map(row=>asRow(row,mine.priority?.match.id??null)).filter(row=>row.id!==b.matchId):[]};
   })};
  }
  const showProgressionDebug=!twentyOn&&(env.ALLOW_INSTANT_TIMING==='1'||profile.timingPreset==='instant');
@@ -295,15 +302,26 @@ export async function flowCommand(env:CheckinEnv,action:FlowAction,body:Record<s
    }
   }
   const data=toStageData(snapshot),taken=new Set(courts.boards.flatMap(b=>b.matchId==null?[]:[b.matchId]));
+  if(courts.count===2&&isTwentyDe(data)&&!payload.twenty)payload={...payload,twenty:{phase:'A',openedAt:now,endedAt:{}}};
   const twentyOn=!!payload.twenty&&courts.count===2&&isTwentyDe(data);
   if(twentyOn){
+   let transitionToSingleFinal=false;
    if(assignBoard!=null&&!payload.championTeamId){
     const board=courts.boards.find(b=>b.board===assignBoard);
     if(board&&board.matchId==null){
      const pick=selectTwenty(twentyClock(payload,data,activeBoardIds(courts),nowMs));
-     const next=pick.priority?.match??null;
+     const final=pick.priority&&getMatchBracketKind(data,pick.priority.match)==='grand_final'?pick.priority.match:null;
+     const next=pick.candidates.find(row=>getMatchBracketKind(data,row.match)!=='grand_final')?.match??null;
      if(next)Object.assign(board,{matchId:next.id,stage:'call',startedAt:now});
-     else if(action==='court-next'||action==='courts-open')throw new ClientError('NO_PLAYABLE_MATCH',409);
+     else if(action==='court-next'||action==='courts-open'){
+      const hasActivity=courts.boards.some(b=>b.stage==='call'||b.stage==='live')||
+       (courts.spotlights??[]).some(s=>spotlightBlocks(s,nowMs));
+      const readyFinal= final??data.match.find(m=>getMatchBracketKind(data,m)==='grand_final'&&m.status===Status.Ready&&m.opponent1?.id!=null&&m.opponent2?.id!=null);
+      if(action==='court-next'&&!hasActivity&&readyFinal){
+       delete payload.courts;delete payload.twenty;delete payload.lastMatchId;
+       nextMatch();transitionToSingleFinal=true;
+      }else if(action==='courts-open')throw new ClientError('NO_PLAYABLE_MATCH',409);
+     }
     }
    }
    const progressed=selectTwenty(twentyClock(payload,data,activeBoardIds(courts),nowMs));
@@ -313,7 +331,7 @@ export async function flowCommand(env:CheckinEnv,action:FlowAction,body:Record<s
    const playing=courts.boards.some(b=>b.stage==='call'||b.stage==='live');
    // 順位発表は運営による明示的な操作で開始する。
    if(action==='court-next'&&payload.championTeamId&&!playing&&!celebration){delete payload.courts;await award(payload.championTeamId);}
-   else {payload={...payload,courts,durationSec:0};nextScene='interval';}
+   else if(!transitionToSingleFinal){payload={...payload,courts,durationSec:0};nextScene='interval';}
   }else{
   for(const board of courts.boards){
    const live=board.matchId==null?null:data.match.find(m=>m.id===board.matchId);

@@ -10,9 +10,10 @@ export const BED_PAIR_LOOP_CROSSFADE_SEC = 8;
 export const BED_SCENE_CROSSFADE_SEC = 1.5;
 const BED_VOLUME = 0.4;
 
-export type BedTrack = 'opening' | 'pair' | 'final' | 'ending';
+export type BedTrack = 'prePair' | 'opening' | 'pair' | 'final' | 'ending';
 
 const BED_URL: Record<BedTrack, string> = {
+  prePair: FX.audio.prePair,
   opening: FX.audio.opening,
   pair: FX.audio.pair,
   final: FX.audio.final,
@@ -27,7 +28,7 @@ export function bedOverlapSec(duration: number, crossfade = BED_LOOP_CROSSFADE_S
 
 type VenueReview = 'draw' | 'vs' | 'winner' | 'champion' | null;
 
-/** 会場のBGM。ペア発表 → セミファイナル以降 → それ以外は待機曲。 */
+/** 会場のBGM。待機 → ペア発表 → 通常進行 → セミファイナル以降。 */
 export function resolveVenueBed(input: {
   review: VenueReview;
   scene?: string;
@@ -40,6 +41,9 @@ export function resolveVenueBed(input: {
     && (input.review === 'draw' || (input.review == null && input.scene === 'draw'));
   if (showingPair) return 'pair';
   if (input.lateGame) return 'final';
+  const liveShow = input.review == null;
+  const beforePair = liveShow && (!input.hasSession || input.scene === 'idle');
+  if (beforePair) return 'prePair';
   return 'opening';
 }
 
@@ -267,6 +271,7 @@ function warm(url: string) {
 }
 
 export function prefetchPresentationBeds() {
+  warm(BED_URL.prePair);
   warm(BED_URL.opening);
 }
 
@@ -300,7 +305,7 @@ export function setPresentationBed(next: BedTrack | null) {
       retiring = null;
       setGestureNeeded(false);
       unbindGesture();
-      if (next === 'opening' && typeof window.setTimeout === 'function') {
+      if (next === 'prePair' && typeof window.setTimeout === 'function') {
         window.setTimeout(() => warm(BED_URL.pair), 8000);
       }
     },
