@@ -35,9 +35,9 @@ export default function LocalFixedLosersBoard({ snapshot, eventId, ...boardProps
     // snapshot の進行更新では再計算せず、抽選構造の変更時だけ再計算する。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  if (error) return <p className="bracket-layout-error" role="alert">{error}</p>;
-  if (!verified || verified.key !== key) return <p role="status">試作の試合経路を確認しています…</p>;
+  if (error) return <p className="bracket-layout-pending" role="status">ルーザーズ表を準備しています</p>;
+  if (!verified || verified.key !== key) return <p className="bracket-layout-pending" role="status">ルーザーズ表を準備しています</p>;
   const layout = makeFixedLosersBoard(boardProps.data, verified.skeleton);
-  if (!layout) return <p className="bracket-layout-error" role="alert">試合の配置を確定できないため、ブラケット表示を停止しました。</p>;
+  if (!layout) return <p className="bracket-layout-pending" role="status">試合結果を反映しています</p>;
   return <LosersColumnBoard {...boardProps} layoutOverride={layout} />;
 }

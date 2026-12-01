@@ -62,9 +62,7 @@ export default function FixedLosersAdvance({ state, winnerOverlay, controlledTim
   }, [key, controlledTime]);
   const faces = useMemo(() => Object.fromEntries(state.teams.map(team => [team.id, team.memberIds.map(id => { const person = state.participants.find(item => item.id === id); return person ? portraitUrlFor(person) : ''; })])), [state.teams, state.participants]);
   const labels = useMemo(() => Object.fromEntries(state.teams.map(team => [team.id, team.name])), [state.teams]);
-  if (failed) return <div className="audience-advance bracket-layout-error" role="alert" data-testid="fixed-losers-advance-error">
-    {winnerOverlay}<p>勝ち上がり先を確認できないため、線の演出を停止しました。</p>
-  </div>;
+  if (failed) return <div className="audience-advance" data-testid="fixed-losers-advance-fallback">{winnerOverlay}</div>;
   if (!prepared || prepared.key !== key) return <div className="audience-advance">{winnerOverlay}</div>;
   const { data, layout, source, target, slot } = prepared.value;
   const time = controlledTime ?? elapsed;

@@ -10,10 +10,25 @@ export function makeFixedLosersBoard(data: StageData, skeleton: LosersSkeleton):
     const source = new Map(losersColumns(data).flatMap(round => round.matches).map(match => [match.id, match]));
     const byId: Record<number, LosersPlacedMatch> = {};
     for (const node of skeleton.matches) {
-      const match = source.get(node.id), point = layout.positions.get(node.id);
-      if (!match || !point || match.round !== node.round) return null;
+      const point = layout.positions.get(node.id);
+      if (!point) return null;
+      // 不戦勝経路など、通常一覧から省略された対戦も骨格上の枠として残す。
+      // これにより動的一覧の欠落で後続カードや線の座標を動かさない。
+      const listed = source.get(node.id);
+      const raw = data.match.find(match => match.id === node.id);
+      if (!raw) return null;
+      const teamName = (id: number | null | undefined) => id == null
+        ? null
+        : data.participant.find(person => person.id === id)?.name ?? null;
+      const status = raw.status >= 4 ? 'done' as const : raw.status === 3 ? 'live' as const : raw.status === 2 ? 'ready' as const : 'wait' as const;
+      const match = listed ?? {
+        id: node.id, round: node.round, number: node.number, status, nextId: null,
+        slots: [raw.opponent1, raw.opponent2].map(opponent => ({
+          teamId: teamName(opponent?.id), source: '対戦相手未確定', origin: 'unknown' as const,
+        })) as LosersPlacedMatch['slots'],
+      };
       const nextId = skeleton.links.find(link => link.from === node.id)?.to ?? null;
-      byId[node.id] = { ...match, nextId, x: point.x, y: point.y, w: LOSERS_FIXED_CARD.width, h: LOSERS_FIXED_CARD.height, advanceSlot: null };
+      byId[node.id] = { ...match, round: node.round, nextId, x: point.x, y: point.y, w: LOSERS_FIXED_CARD.width, h: LOSERS_FIXED_CARD.height, advanceSlot: null };
     }
     const rounds = [...new Set(skeleton.matches.map(match => match.round))].sort((a, b) => a - b).map(round => ({
       round, kind: 'survivor_merge' as const, label: '', y: 0,

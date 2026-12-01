@@ -68,6 +68,7 @@
 .op-match-option-teams b{color:#fbbf24;padding:0 .35em}
 .op-match-option-rest{color:#cbd5e1;font-size:.8em}
 .bracket-layout-error{align-self:center;justify-self:center;margin:auto;padding:1em;border:1px solid #f87171;border-radius:10px;background:#24151a;color:#fee2e2;font-weight:800;text-align:center}
+.bracket-layout-pending{display:grid;place-items:center;min-height:160px;margin:auto;padding:1.5rem;color:#dbeafe;font-size:1.1rem;font-weight:800;text-align:center}
 .losers-bracket-fade{animation:losers-bracket-in .4s ease-out both}
 @keyframes losers-bracket-in{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.losers-bracket-fade{animation:none}}
