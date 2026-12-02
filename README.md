@@ -2,7 +2,7 @@
 
 # ダーツ大会 — Cloudflare版（現在の標準）
 
-**当日運用（受付→運営→モニター）：[docs/DAY_OF_EVENT.md](docs/DAY_OF_EVENT.md)**。環境整理・デプロイ：[docs/ENVIRONMENT_CONSOLIDATION.md](docs/ENVIRONMENT_CONSOLIDATION.md)。入口 <https://tournament-through-rehearsal.pine-shaken.workers.dev/>。32人SHOWは [docs/REHEARSAL32.md](docs/REHEARSAL32.md)。canonicalは `tournament-through-rehearsal`。
+**当日運用（受付→運営→モニター）：[docs/DAY_OF_EVENT.md](docs/DAY_OF_EVENT.md)**。環境整理・デプロイ：[docs/ENVIRONMENT_CONSOLIDATION.md](docs/ENVIRONMENT_CONSOLIDATION.md)。入口 <https://tournament-through-rehearsal.pine-shaken.workers.dev/>。32人SHOWは [docs/REHEARSAL32.md](archive/docs/REHEARSAL32.md)。canonicalは `tournament-through-rehearsal`。
 
 受付・ペア抽選・大会運営・Display・優勝表示を、同じWorker APIとD1／非公開R2で動かします。通常の `npm run dev` はこのCloudflare版です。Supabaseの環境変数は不要です。
 
@@ -88,7 +88,7 @@ node node_modules/wrangler/bin/wrangler.js deploy --config cloudflare/checkin/wr
 
 dry-runはbundle作成までの確認です。公開先の認証・実データ・実機カメラ・会場音響の動作を保証するものではありません。公開後は専用runで通し確認し、通常大会へ模擬勝敗を入力しない運用にします。
 
-[実行計画](PLAN.md) ／ [2026-10-30検証結果](docs/LOCAL_DEPLOY_READINESS.md) ／ [詳細ドキュメント](docs/README.md)
+[実行計画](archive/PLAN.md) ／ [2026-10-30検証結果](archive/docs/LOCAL_DEPLOY_READINESS.md) ／ [詳細ドキュメント](docs/README.md)
 
 旧Supabase版の画面、SQL、Vercel設定はリポジトリから外しています。公開とローカル確認は上のCloudflare手順だけを使います。
 

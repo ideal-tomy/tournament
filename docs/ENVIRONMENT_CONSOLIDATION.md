@@ -1,4 +1,4 @@
-> 最新の環境統合・公開8名E2E・旧Worker分類: [2026-10-31 統合報告](CANONICAL_CONSOLIDATION_20261031.md)。今後の公開は `npm run deploy:rehearsal` のみ。
+> 最新の環境統合・公開8名E2E・旧Worker分類: [2026-10-31 統合報告](../archive/docs/CANONICAL_CONSOLIDATION_20261031.md)。今後の公開は `npm run deploy:rehearsal` のみ。
 
 # 公開リハーサル環境の整理（2026-10-30）
 
@@ -14,7 +14,7 @@ localhostで新しい空run準備→異なるブラウザsessionでAdmin/Display
 
 この更新は上記version `aca4f408-5939-4e36-8723-1971e2a76c64` として公開済み。`npm run deploy:check` の通常／canonical dry-run後、`npm run deploy:rehearsal` で既存canonicalだけに反映した。依存追加・migration・新Worker・既存大会への変更はない。32人SHOW全編の公開証跡は前節のものを継続して参照し、今回32人全編は再実行していない。
 
-shared flowの確認は `npm run test:shared-run-ux`（`npm run dev` 起動中）で再実行でき、結果は `.wrangler/shared-run-ux/result.json` に出力される。保存する場合は下記へコピーする。再現／確認資料：[shared flowの確認結果](environment-verification/shared-run-ux/result.json)、[bundle確認](environment-verification/bundle.json)、[Worker棚卸し](environment-verification/WORKERS.md)。未解決：実スマートフォンでのカメラ確認、Safari、物理会場設備。ユーザー確認によりスマホ操作がAdmin/Displayへ反映されたことは会話内で確認済み。
+shared flowの確認は `npm run test:shared-run-ux`（`npm run dev` 起動中）で再実行でき、結果は `.wrangler/shared-run-ux/result.json` に出力される。保存する場合は下記へコピーする。再現／確認資料：[shared flowの確認結果](../archive/docs/environment-verification/shared-run-ux/result.json)、[bundle確認](../archive/docs/environment-verification/bundle.json)、[Worker棚卸し](../archive/docs/environment-verification/WORKERS.md)。未解決：実スマートフォンでのカメラ確認、Safari、物理会場設備。ユーザー確認によりスマホ操作がAdmin/Displayへ反映されたことは会話内で確認済み。
 
 ## 調査結果と実行計画
 
@@ -58,7 +58,7 @@ Workerは`cloudflare/checkin/src/index.ts`、canonical configは`cloudflare/chec
 
 ## canonical構成
 
-既存8 Workerの現在の版・deploy元・D1/R2/ASSETS・Secret名・Routeは[Worker棚卸し一覧](environment-verification/WORKERS.md)と[API照会結果](environment-verification/workers.json)に記録。旧animation-previewはassetsを持つがsettingsのASSETS bindingはない。今回更新したのはthroughだけ。
+既存8 Workerの現在の版・deploy元・D1/R2/ASSETS・Secret名・Routeは[Worker棚卸し一覧](../archive/docs/environment-verification/WORKERS.md)と[API照会結果](../archive/docs/environment-verification/workers.json)に記録。旧animation-previewはassetsを持つがsettingsのASSETS bindingはない。今回更新したのはthroughだけ。
 
 - Worker：既存`tournament-through-rehearsal`。
 - D1：既存`tournament-rehearsal-db`。
@@ -89,7 +89,7 @@ Workerは`cloudflare/checkin/src/index.ts`、canonical configは`cloudflare/chec
 
 途中の検証停止を成功として隠さない。最初の別大会はAdmin取得を待たないassertで停止。次の大会はstatus読取時の`VERSION_CONFLICT` 409で計測が停止したため、既存クライアントと同じ上限付き再取得を検証側に追加し、同じrunを再開した。進行中に`/api/tournament/advance` 409が1件あり、既存RehearsalPageの競合回復で進行を継続した。最終確認はUI alertなし、JS errorなし、ChampionとD1完了数整合。競合はJSONの`expectedReadConflicts`・`recoveredAdvanceConflicts`へ別記し、予期しないHTTP失敗とは分けている。通信・競合が一切発生しなかったという意味ではない。
 
-証跡：[localhost結果](environment-verification/local/result.json)、[公開結果](environment-verification/public/result.json)、[D1/R2照合](environment-verification/public/data-audit.json)、[引渡し確認](environment-verification/handoff.json)、[公開トップ](environment-verification/public/top.png)、[撮影フォーム](environment-verification/public/camera.png)、[8名受付](environment-verification/public/eight-registrations.png)、[Admin](environment-verification/public/admin.png)、[Champion](environment-verification/public/champion.png)。前回の32人SHOW全編・動画は[REHEARSAL32.md](REHEARSAL32.md)。
+証跡：[localhost結果](../archive/docs/environment-verification/local/result.json)、[公開結果](environment-verification/public/result.json)、[D1/R2照合](../archive/docs/environment-verification/public/data-audit.json)、[引渡し確認](../archive/docs/environment-verification/handoff.json)、[公開トップ](../archive/docs/environment-verification/public/top.png)、[撮影フォーム](../archive/docs/environment-verification/public/camera.png)、[8名受付](../archive/docs/environment-verification/public/eight-registrations.png)、[Admin](../archive/docs/environment-verification/public/admin.png)、[Champion](../archive/docs/environment-verification/public/champion.png)。前回の32人SHOW全編・動画は[REHEARSAL32.md](../archive/docs/REHEARSAL32.md)。
 
 未実装として今回要求された主要フローに欠ける機能は検出していない。ただし実スマホ、Safari、実会場の映像・音声機材は未確認。自動運営とAdmin双方の進行要求による回復可能な競合は残る。会場音声や細かなUIUXは今回の対象外。既存大会・旧Workerは削除せず保持している。
 
@@ -110,7 +110,7 @@ Workerは`cloudflare/checkin/src/index.ts`、canonical configは`cloudflare/chec
 
 準備時点で参加者0名・受付中・SHOW・発表前。スマホで確認コードを入力し、名前・rating・写真を登録する。同じrunのAdmin/DisplayをPCから開く。写真付き4名以上の偶数人数を登録後、受付終了→ペア発表開始→Bracket→ゲームスタート→VS待機→試合開始→勝者確定を繰り返す。ratingは現仕様では任意だが、確認時には入力する。
 
-この空大会で「初期化・参加者準備」を再実行すると別大会になる。撮影後は同じrunのURLを使い続ける。既存の32人SHOW発表前大会は[REHEARSAL32.md](REHEARSAL32.md)のURLを使用する。自動通しでは仮勝敗を入力するため、実際の勝敗を操作する場合はAdminで手動進行する。
+この空大会で「初期化・参加者準備」を再実行すると別大会になる。撮影後は同じrunのURLを使い続ける。既存の32人SHOW発表前大会は[REHEARSAL32.md](../archive/docs/REHEARSAL32.md)のURLを使用する。自動通しでは仮勝敗を入力するため、実際の勝敗を操作する場合はAdminで手動進行する。
 
 ## 再現command
 

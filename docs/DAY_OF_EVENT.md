@@ -104,8 +104,8 @@ npm run test:shared-run-ux
 ## 関連資料
 
 - 環境・Route 整理: [ENVIRONMENT_CONSOLIDATION.md](./ENVIRONMENT_CONSOLIDATION.md)
-- 依頼の最終ゴール: [依頼.md](./依頼.md) §1
-- 32人 SHOW 検証用（別 run）: [REHEARSAL32.md](./REHEARSAL32.md)
+- 開発経緯: [アーカイブ](../archive/README.md)
+- 32人 SHOW 検証用（別 run）: [REHEARSAL32.md](../archive/docs/REHEARSAL32.md)
 - ローカル再現: [ルート README](../README.md)
 
 ## これからの UI/UX（スコープ外メモ）
@@ -114,6 +114,6 @@ npm run test:shared-run-ux
 - 会場 Display の完全フルスクリーン化と、非表示タブでも追従するポーリング
 - 運営スマホ向けの大ボタン・進行ガイド
 
-大会IDの表示・コピー・受付QR・不一致警告は Phase D0 で追加済みです（[PLAN.md](../PLAN.md)）。
+大会IDの表示・コピー・受付QR・不一致警告は Phase D0 で追加済みです（[PLAN.md](../archive/PLAN.md)）。
 
 基本機能の整理ができたら、上記を段階的に足す想定です。
