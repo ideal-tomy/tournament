@@ -7,13 +7,13 @@ import {
 
 describe('tournament effect asset catalog', () => {
   it('contains every formal asset exactly once', () => {
-    expect(TOURNAMENT_EFFECT_ASSET_URLS).toHaveLength(39);
-    expect(new Set(TOURNAMENT_EFFECT_ASSET_URLS).size).toBe(39);
+    expect(TOURNAMENT_EFFECT_ASSET_URLS).toHaveLength(40);
+    expect(new Set(TOURNAMENT_EFFECT_ASSET_URLS).size).toBe(40);
   });
 
   it('separates images and audio', () => {
     expect(TOURNAMENT_EFFECT_IMAGE_URLS).toHaveLength(23);
-    expect(TOURNAMENT_EFFECT_AUDIO_URLS).toHaveLength(15);
+    expect(TOURNAMENT_EFFECT_AUDIO_URLS).toHaveLength(16);
     expect(TOURNAMENT_EFFECT_AUDIO_URLS).toEqual(expect.arrayContaining([
       '/tournament-effects/audio/dart-fly.mp3',
       '/tournament-effects/audio/dragon-studio-hard-heavy-impact-515256.mp3',
@@ -23,6 +23,7 @@ describe('tournament effect asset catalog', () => {
       `/tournament-effects/audio/${encodeURIComponent('旧オープニング.mp3')}`,
       `/tournament-effects/audio/${encodeURIComponent('ゲーム進行中.mp3')}`,
       `/tournament-effects/audio/${encodeURIComponent('セミファイナル.m4a')}`,
+      '/tournament-effects/audio/final.m4a',
       '/tournament-effects/audio/announce-challenger-en-jp.mp3',
       '/tournament-effects/audio/announce-fight-en.mp3',
       '/tournament-effects/audio/announce-semifinal-round-sf.mp3',

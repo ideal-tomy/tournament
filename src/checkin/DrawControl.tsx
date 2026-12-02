@@ -12,7 +12,7 @@ import { preloadPresentationAssets } from './preloadPresentationAssets';
 import { currentReview, reviewState, reviewUrl } from './reviewPlayback';
 import PresentationBedUnlock from '../features/presentation/backdrop/PresentationBedUnlock';
 import { resolveVenueBed, usePresentationBed } from '../features/presentation/backdrop/presentationBed';
-import { venueHasLateGame } from '../features/presentation/backdrop/venueLateGame';
+import { resolveVenueLateGame } from '../features/presentation/backdrop/venueLateGame';
 import VenueOpening from './VenueOpening';
 
 const reviewDone = () => {};
@@ -37,11 +37,7 @@ export interface DrawState {
 export default function DrawControl({administration,onAuthRequired,sessionVersion,onActiveChange,automaticAdvance=false}:{administration:boolean;onAuthRequired():void;sessionVersion:number;onActiveChange?(active:boolean):void;automaticAdvance?:boolean}){
  const {state,error,refresh}=useTournamentState(onAuthRequired,sessionVersion,{automaticAdvance:administration&&automaticAdvance,portraits:!administration});
  const [busy,setBusy]=useState(false),[commandError,setCommandError]=useState(''),[photoError,setPhotoError]=useState(false);
- const [lateGameBed,setLateGameBed]=useState(false);
- useEffect(()=>{
-  if(!state)return;
-  if(venueHasLateGame({flow:state.flow,bracket:state.bracket,singleElimination:state.format==='single_elimination'}))setLateGameBed(true);
- },[state]);
+ const lateGameBed=administration?null:resolveVenueLateGame({flow:state?.flow,bracket:state?.bracket,singleElimination:state?.format==='single_elimination'});
  const operation=useRef<{path:string;body:{requestId:string;expectedVersion:number;winnerSlot?:number}}|null>(null);
  const closeCommand=useRef<{requestId:string;expectedRevision:number}|null>(null);
  const command=useRef<{requestId:string;expectedVersion:number}|null>(null);

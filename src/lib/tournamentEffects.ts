@@ -52,8 +52,8 @@ export const TOURNAMENT_EFFECTS = {
     opening: audioFile('旧オープニング.mp3'),
     /** 2台・3台での試合進行中。 */
     gameProgress: audioFile('ゲーム進行中.mp3'),
-    /** セミファイナル開始以降の会場BGM。 */
-    final: audioFile('セミファイナル.m4a'),
+    semifinalBed: audioFile('セミファイナル.m4a'),
+    final: audioFile('final.m4a'),
     pair: audioFile('セミファイナル.m4a'),
     challenger: audioFile('announce-challenger-en-jp.mp3'),
     fight: audioFile('announce-fight-en.mp3'),

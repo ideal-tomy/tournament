@@ -4,49 +4,60 @@ import { toStageData } from '../../bracket/stageData';
 import { getMatchBracketKind, getMatchRoundLabel } from '../../progression/tiers';
 import { calloutForRound, type VsCallout } from '../vsBoard/callout';
 
-const LATE_CALLOUTS = new Set<VsCallout>(['semifinal', 'losers-semifinal', 'final', 'final-again']);
+export type VenueLateGame = 'semifinal' | 'final';
 
 type FlowMatchRef = { callout?: VsCallout | null; roundName?: string } | null | undefined;
 
 export interface VenueLateGameFlow {
   currentMatch?: FlowMatchRef;
+  phase?: string;
+  canAdvance?: boolean;
+  lastMatchId?: number | null;
+  revealedMatchIds?: number[];
   courts?: {
     spotlight?: { match?: FlowMatchRef } | null;
     boards?: Array<{ match?: FlowMatchRef }>;
   } | null;
 }
 
-function flowMatchLate(match: FlowMatchRef): boolean {
-  if (!match) return false;
-  if (match.callout && LATE_CALLOUTS.has(match.callout)) return true;
-  return match.roundName === 'Semi Final';
+function matchBed(match: FlowMatchRef): VenueLateGame | null {
+  if (match?.callout === 'final' || match?.callout === 'final-again') return 'final';
+  if (match?.callout === 'semifinal' || match?.callout === 'losers-semifinal'
+      || match?.roundName === 'Semi Final') return 'semifinal';
+  return null;
 }
 
-/** セミファイナルが始まったあとは、その大会の途中で通常曲へ戻さない。 */
-export function venueHasLateGame(input: {
+/** 勝利結果が会場画面に出し終わるまではセミファイナル曲を使う。 */
+export function resolveVenueLateGame(input: {
   flow?: VenueLateGameFlow | null;
   bracket?: BracketSnapshot | null;
   singleElimination?: boolean;
-}): boolean {
+}): VenueLateGame | null {
   const flow = input.flow;
-  if (flow) {
-    if (flowMatchLate(flow.currentMatch)) return true;
-    if (flowMatchLate(flow.courts?.spotlight?.match)) return true;
-    for (const board of flow.courts?.boards ?? []) {
-      if (flowMatchLate(board.match)) return true;
-    }
-  }
-  if (!input.bracket) return false;
+  const activeBeds = [
+    matchBed(flow?.currentMatch),
+    matchBed(flow?.courts?.spotlight?.match),
+    ...(flow?.courts?.boards ?? []).map((board) => matchBed(board.match)),
+  ];
+  if (activeBeds.includes('final')) return 'final';
+  let bed: VenueLateGame | null = activeBeds.includes('semifinal') ? 'semifinal' : null;
+  if (!input.bracket) return bed;
   const single = Boolean(input.singleElimination);
   const data = toStageData(input.bracket);
   const maxRound = new Map<string, number>();
+  const revealed = new Set(flow?.revealedMatchIds);
+  if (flow?.lastMatchId != null
+      && (flow.phase === 'bracket_update' || (flow.phase === 'result' && flow.canAdvance))) {
+    revealed.add(flow.lastMatchId);
+  }
   for (const match of data.match) {
     const kind = getMatchBracketKind(data, match);
     const round = getMatchRoundLabel(data, match);
     maxRound.set(kind, Math.max(maxRound.get(kind) ?? 0, round));
   }
+  let semifinalRevealed = false;
+  let semifinalPending = false;
   for (const match of data.match) {
-    if (match.status < Status.Completed) continue;
     const kind = getMatchBracketKind(data, match);
     const round = getMatchRoundLabel(data, match);
     const callout = calloutForRound({
@@ -55,7 +66,15 @@ export function venueHasLateGame(input: {
       round,
       maxRoundOfKind: maxRound.get(kind) ?? round,
     });
-    if (callout && LATE_CALLOUTS.has(callout)) return true;
+    const matchTrack = matchBed({ callout });
+    const completed = match.status >= Status.Completed;
+    if (matchTrack === 'final' && completed) return 'final';
+    if (matchTrack !== 'semifinal') continue;
+    if (completed && revealed.has(match.id)) semifinalRevealed = true;
+    else if (!completed || (match.opponent1?.id != null && match.opponent2?.id != null)) {
+      semifinalPending = true;
+    }
+    if (completed) bed = 'semifinal';
   }
-  return false;
+  return semifinalRevealed && !semifinalPending ? 'final' : bed;
 }

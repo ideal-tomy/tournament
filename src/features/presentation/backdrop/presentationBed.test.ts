@@ -14,10 +14,11 @@ describe('resolveVenueBed', () => {
     }
   });
 
-  it('switches to the final-track bed after semifinal has started', () => {
-    expect(resolveVenueBed({ ...idle, scene: 'vs_card', lateGame: true })).toBe('final');
-    expect(resolveVenueBed({ ...idle, scene: 'interval', gameProgress: true, lateGame: true })).toBe('final');
-    expect(resolveVenueBed({ ...idle, scene: 'draw', lateGame: true })).toBe('pair');
+  it('uses the semifinal and final tracks ahead of the game progress bed', () => {
+    const interval = { ...idle, scene: 'interval', gameProgress: true };
+    expect(resolveVenueBed({ ...interval, lateGame: 'semifinal' })).toBe('semifinal');
+    expect(resolveVenueBed({ ...interval, lateGame: 'final' })).toBe('final');
+    expect(resolveVenueBed({ ...idle, scene: 'draw', lateGame: 'final' })).toBe('pair');
   });
 
   it('follows a read-only review only when that stage is on screen', () => {
@@ -120,7 +121,7 @@ describe('setPresentationBed', () => {
     await Promise.resolve();
     expect(audios).toHaveLength(1);
     expect(audios[0].loop).toBe(false);
-    expect(audios[0].src).toContain('289376547.m4a');
+    expect(audios[0].src).toContain(encodeURIComponent('待機.m4a'));
     expect(audios[0].paused).toBe(false);
     expect(audios[0].volume).toBeCloseTo(0.4);
 
@@ -146,10 +147,24 @@ describe('setPresentationBed', () => {
 
     setPresentationBed('pair');
     await Promise.resolve();
-    const pair = audios.filter((audio) => audio.src.includes(encodeURIComponent('ペア.mp3')) && !audio.paused);
+    const pair = audios.filter((audio) => audio.src.includes(encodeURIComponent('セミファイナル.m4a')) && !audio.paused);
     expect(pair).toHaveLength(1);
     expect(pair[0].volume).toBeCloseTo(0.4);
     expect(audios.slice(0, 2).every((audio) => audio.paused)).toBe(true);
+
+    setPresentationBed('semifinal');
+    await Promise.resolve();
+    const semifinal = audios.at(-1)!;
+    expect(semifinal.src).toContain(encodeURIComponent('セミファイナル.m4a'));
+
+    setPresentationBed('final');
+    const final = audios.at(-1)!;
+    expect(final.src).toContain('final.m4a');
+    expect(final.volume).toBe(0);
+    expect(semifinal.paused).toBe(false);
+    await Promise.resolve();
+    expect(semifinal.paused).toBe(true);
+    expect(final.volume).toBeCloseTo(0.4);
 
     setPresentationBed(null);
     expect(audios.every((audio) => audio.paused)).toBe(true);
