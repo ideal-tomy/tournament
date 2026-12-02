@@ -367,7 +367,7 @@ export default function OperatorPage({ onAuthRequired, sessionVersion }: { onAut
         {courts.showBracket ? `${courts.spotlight ? '演出後に表示' : '表示中'}：${currentBracketSide === 'winners' ? 'ウィナーズ' : 'ルーザーズ'} · ${currentBracketSide === 'winners' ? 'ルーザーズ' : 'ウィナーズ'}に切り替え` : `${currentBracketSide === 'winners' ? 'ルーザーズ' : 'ウィナーズ'}の表を表示`}
       </button>}
       {shownBoards.map(board => <BoardCard key={board.board} state={state} board={board} busy={busy}
-        fillable={Boolean(next)} blockedLabel={f.nextWaitReason ?? null}
+        fillable={Boolean(next || f.canTransitionToFinal)} blockedLabel={f.nextWaitReason ?? null}
         choices={f.twenty?.manual ? f.twenty.choices.find(choice => choice.board === board.board)?.matches ?? [] : []}
         pick={board.match ? picks[board.match.id] : undefined}
         onPick={slot => board.match && setPicks(value => ({ ...value, [board.match!.id]: value[board.match!.id] === slot ? undefined : slot }))}

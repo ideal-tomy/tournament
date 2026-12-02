@@ -1,10 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import gsap from 'gsap';
 import BracketView, { frameViewBox } from '../features/bracket/BracketView';
 import LosersColumnBoard from '../features/bracket/LosersColumnBoard';
 import { computeLosersBoardLayout, resolveLosersAdvancePath } from '../features/bracket/losersBoard';
 import { toStageData } from '../features/bracket/stageData';
-import { resolveResultAdvance } from '../features/bracket/resultAdvance';
+import { maskUnrevealedAdvances, resolveResultAdvance } from '../features/bracket/resultAdvance';
+import { snapshotAfterResultEvent } from '../features/bracket/resultEventSnapshot';
 import type { DrawState } from './DrawControl';
 import { portraitUrlFor } from './portraitCache';
 import { ratedName } from './presentationAdapter';
@@ -27,22 +28,39 @@ export default function AnimatedBracketAdvance({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const timeline = useRef<gsap.core.Timeline>();
-  const beatRef = useRef(WINNER_ADVANCE_SEC);
   const [frameLit, setFrameLit] = useState((controlledTime ?? state.elapsedSeconds) >= 2);
-  const presentation = state.flow?.resultPresentation;
+  // 呼び出し元が結果イベント単位でマウントする。別台の更新で演出を再初期化しない。
+  const [event] = useState(() => ({
+    presentation: state.flow?.resultPresentation,
+    revealed: new Set(state.flow?.revealedMatchIds ?? []),
+    elapsed: state.elapsedSeconds,
+    startedAt: performance.now(),
+  }));
+  const { presentation } = event;
   const isLosersMatch = presentation?.match.kind === 'loser';
+  const [after, setAfter] = useState<ReturnType<typeof toStageData> | null>(null);
+  useEffect(() => {
+    if (!presentation) return;
+    let cancelled = false;
+    void snapshotAfterResultEvent(presentation.beforeBracket, presentation.match.id, presentation.winnerTeamId).then(result => {
+      if (!cancelled && result.ok) setAfter(toStageData(result.snapshot));
+    });
+    return () => { cancelled = true; };
+  }, [presentation]);
   const data = useMemo(() => {
-    if (!state.bracket || !presentation) return null;
+    if (!after || !presentation) return null;
     const before = toStageData(presentation.beforeBracket);
-    const after = toStageData(state.bracket);
     return {
-      before,
       after,
+      waiting: maskUnrevealedAdvances(after, event.revealed),
+      arrived: maskUnrevealedAdvances(after, new Set([...event.revealed, presentation.match.id])),
       advance: isLosersMatch
         ? null
         : resolveResultAdvance(before, after, presentation.match.id, presentation.winnerTeamId),
     };
-  }, [state.bracket, presentation, isLosersMatch]);
+  }, [after, event, presentation, isLosersMatch]);
+  const playback = useRef(controlledTime);
+  playback.current = controlledTime;
 
   const losersAdvance = useMemo(() => {
     if (!data || !isLosersMatch || !presentation) return null;
@@ -73,10 +91,10 @@ export default function AnimatedBracketAdvance({
 
   useLayoutEffect(() => {
     if (!root.current) return;
+    const beat = WINNER_ADVANCE_SEC;
+    const elapsed = Math.min(beat, playback.current ?? event.elapsed + (performance.now() - event.startedAt) / 1000);
     if (isLosersMatch) {
       if (!losersAdvance) return;
-      const beat = WINNER_ADVANCE_SEC;
-      beatRef.current = beat;
       const ctx = gsap.context(() => {
         const tl = gsap.timeline({ paused: true });
         timeline.current = tl;
@@ -84,8 +102,9 @@ export default function AnimatedBracketAdvance({
         tl.call(() => setFrameLit(false), undefined, 0)
           .call(() => setFrameLit(true), undefined, 2);
         tl.to({}, { duration: beat }, 0);
-        tl.seek(Math.min(beat, controlledTime ?? state.elapsedSeconds), false);
-        if (controlledTime == null && state.elapsedSeconds < beat) tl.play();
+        tl.seek(elapsed, false);
+        setFrameLit(elapsed >= 2);
+        if (playback.current == null && elapsed < beat) tl.play();
       }, root);
       return () => {
         timeline.current = undefined;
@@ -93,39 +112,42 @@ export default function AnimatedBracketAdvance({
       };
     }
     if (!data?.advance || !cameras) return;
-    const beat = WINNER_ADVANCE_SEC;
-    beatRef.current = beat;
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ paused: true });
       timeline.current = tl;
-      const slot = root.current!.querySelector<SVGGElement>(
-        `.advance-stage [data-match-id="${data.advance!.targetMatchId}"] [data-slot="${data.advance!.targetSlot}"]`,
-      );
       tl.set('.advance-winner-out', { autoAlpha: 0 })
         .set('.advance-line', { strokeDashoffset: 1 })
         .set('.advance-stage', { autoAlpha: 1 })
         .set('.advance-full', { autoAlpha: 0 });
-      if (slot) tl.set(slot, { opacity: 0 });
       tl.call(() => setFrameLit(false), undefined, 0)
         .call(() => setFrameLit(true), undefined, 2);
       tl.to('.advance-line', { strokeDashoffset: 0, autoRound: false, duration: 1.5, ease: 'none' }, 0.5);
-      if (slot) tl.set(slot, { opacity: 1 }, 2);
       const fadeAt = 2.4;
       tl.to('.advance-stage', { autoAlpha: 0, duration: FADE_OUT_SEC, ease: 'none' }, fadeAt);
       tl.to('.advance-full', { autoAlpha: 1, duration: FADE_OUT_SEC, ease: 'none' }, fadeAt + FADE_OUT_SEC * (1 - CROSS_AT));
       tl.to({}, { duration: beat }, 0);
-      tl.seek(Math.min(beat, controlledTime ?? state.elapsedSeconds), false);
-      if (controlledTime == null && state.elapsedSeconds < beat) tl.play();
+      tl.seek(elapsed, false);
+      setFrameLit(elapsed >= 2);
+      if (playback.current == null && elapsed < beat) tl.play();
     }, root);
     return () => {
       timeline.current = undefined;
       ctx.revert();
     };
-  }, [data, cameras, losersAdvance, isLosersMatch, controlledTime, state.elapsedSeconds]);
+  }, [data, cameras, losersAdvance, isLosersMatch, event]);
 
   useLayoutEffect(() => {
-    if (controlledTime != null) timeline.current?.pause().seek(Math.max(0, Math.min(beatRef.current, controlledTime)), false);
-  }, [controlledTime]);
+    if (controlledTime != null) {
+      timeline.current?.pause().seek(Math.max(0, Math.min(WINNER_ADVANCE_SEC, controlledTime)), false);
+      setFrameLit(controlledTime >= 2);
+      return;
+    }
+    const tl = timeline.current;
+    // 接続復帰でサーバーの進行が先なら、同じ演出を先へ送る。
+    if (tl && state.elapsedSeconds > tl.time() + 0.25) {
+      tl.seek(Math.min(WINNER_ADVANCE_SEC, state.elapsedSeconds), false);
+    }
+  }, [controlledTime, state.elapsedSeconds]);
 
   if (!presentation) return null;
 
@@ -161,10 +183,11 @@ export default function AnimatedBracketAdvance({
         data-advance-from={presentation.match.id}
         data-advance-to={losersAdvance.targetMatchId ?? -1}
       >
+        <h2 className="advance-caption">ルーザーズ</h2>
         <div className="advance-full" style={{ opacity: 1 }}>
           <div className="advance-board">
             <LosersColumnBoard
-              data={data.after}
+              data={frameLit ? data.arrived : data.waiting}
               faceUrlByTeamId={faceUrlByTeamId}
               labelByTeamId={labels}
               focusRound={losersAdvance.sourceRound}
@@ -184,7 +207,8 @@ export default function AnimatedBracketAdvance({
   const advance = data.advance;
   const pulseMatchIds = frameLit ? [advance.targetMatchId] : [];
   const board = {
-    data: data.after,
+    data: frameLit ? data.arrived : data.waiting,
+    layoutData: data.after,
     boardSide: advance.boardSide,
     faceUrlByTeamId,
     labelByTeamId: labels,
@@ -201,6 +225,7 @@ export default function AnimatedBracketAdvance({
       data-advance-from={advance.sourceMatchId}
       data-advance-to={advance.targetMatchId}
     >
+      <h2 className="advance-caption">{advance.boardSide === 'grand_final' ? 'グランドファイナル' : 'ウィナーズ'}</h2>
       <div className="advance-stage">
         <div className="advance-board">
           <BracketView

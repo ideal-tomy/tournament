@@ -1,9 +1,43 @@
 import {describe,it,expect} from 'vitest';
-import {buildSnapshotForTeamCount,createManagerFromSnapshot,exportSnapshot,toStageData} from './manager';
+import {buildDoubleElimination,buildSnapshotForTeamCount,createManagerFromSnapshot,exportSnapshot,toStageData} from './manager';
 import {applyResult} from '../progression/progression';
 import {maskUnrevealedAdvances,resolveLoserDropPlacement,resolveResultAdvance} from './resultAdvance';
 import {getMatchBracketKind} from '../progression/tiers';
+import {Status} from 'brackets-model';
 describe('actual committed bracket advance geometry',()=>{
+ it('参加者ID 0の敗者が実際に入った枠を返す',async()=>{
+  const before=await buildSnapshotForTeamCount(8);
+  const manager=createManagerFromSnapshot(structuredClone(before));
+  await applyResult(manager,toStageData(before),0,1,0);
+  const after=toStageData(await exportSnapshot(manager));
+  expect(resolveLoserDropPlacement(toStageData(before),after,0,'team-0')).toEqual({targetMatchId:7,targetSlot:0});
+ });
+ it.each([[20,false],[20,true],[21,false],[21,true]] as const)(
+  '%i チーム（balanceByes=%s）の公開済みカードと次の進出先を区別する',
+  async (count,balanceByes)=>{
+   const snapshot=await buildDoubleElimination(Array.from({length:count},(_,i)=>`team-${i}`),{balanceByes});
+   const manager=createManagerFromSnapshot(snapshot);
+   const revealed=new Set<number>();
+   for(let step=0;step<count*2;step++){
+    const before=toStageData(await exportSnapshot(manager));
+    const match=before.match.find(m=>m.status===Status.Ready&&m.opponent1?.id!=null&&m.opponent2?.id!=null);
+    if(!match)break;
+    const slot=step%2===0?0:1;
+    await applyResult(manager,before,match.id,slot,match.id);
+    const after=toStageData(await exportSnapshot(manager));
+    const masked=maskUnrevealedAdvances(after,revealed);
+    for(const historicalId of revealed){
+     expect(playerIds(masked,historicalId)).toEqual(playerIds(after,historicalId));
+    }
+    for(const row of after.match){
+     if(row.id===match.id)continue;
+     const expected=playerIds(after,row.id).map((id,index)=>id===playerIds(before,row.id)[index]?id:null);
+     expect(playerIds(masked,row.id),`result ${match.id}, target ${row.id}`).toEqual(expected);
+    }
+    revealed.add(match.id);
+   }
+  },
+ );
  it.each([0,1] as const)('uses the actual winning side and destination for slot %i',async slot=>{
   const snapshot=await buildSnapshotForTeamCount(4),before=structuredClone(snapshot),manager=createManagerFromSnapshot(snapshot),data=toStageData(snapshot),match=data.match.find(m=>m.id===0)!;
   const winner=slot===0?match.opponent1!.id:match.opponent2!.id,team=data.participant.find(p=>p.id===winner)!.name;

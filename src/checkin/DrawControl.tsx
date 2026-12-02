@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, scopedUrl, type Participant } from './api';
 import type { BracketSnapshot } from '../features/bracket/manager';
+import type { AdvancePlacement } from '../features/bracket/resultAdvance';
 import type { DrawPresentationData } from '../features/draw/presentationTypes';
 import DrawStage from '../features/presentation/scenes/DrawStage';
 import FlowPresentation, { SavedBracket } from './FlowPresentation';
@@ -17,7 +18,7 @@ import VenueOpening from './VenueOpening';
 const reviewDone = () => {};
 
 export interface FlowMatch {id:number;teamA:string;teamB:string;round:number;roundName?:string;kind:string;final:boolean;callout?:'semifinal'|'losers-semifinal'|'final'|'final-again'|null}
-export interface CourtBoard {board:number;matchId:number|null;stage:'idle'|'call'|'live'|'result';startedAt:string|null;winnerTeamId?:string|null;loserTeamId?:string|null;showing:boolean;match:FlowMatch|null}
+export interface CourtBoard {board:number;matchId:number|null;stage:'idle'|'call'|'live'|'result';startedAt:string|null;winnerTeamId?:string|null;loserTeamId?:string|null;loserDrop?:AdvancePlacement|null;showing:boolean;match:FlowMatch|null}
 export interface TwentyChoice {id:number;roundName:string;teamA:string;teamB:string;playedA:number;playedB:number;restMinA:number;restMinB:number;priority:boolean}
 export interface TwentyFlow {phase:'A'|'B'|'C';manual:boolean;canSwitch:boolean;promptSwitch:boolean;priorityReason:string|null;choices:{board:number;matches:TwentyChoice[]}[]}
 export type ResultPresentation={beforeBracket:BracketSnapshot;match:{id:number;teamA:string;teamB:string;round:number;kind:string;final:boolean};winnerTeamId:string};
@@ -27,7 +28,7 @@ export interface Placements {first:string;second:string[];third:string[]}
 export interface DrawState {
  official?:boolean;
  format?:string; timingPreset?:'show'|'fast'|'instant'; openingVersion?:string|null;
- flow: {ceremony?:CeremonyStep|null;placements?:Placements|null;resultPresentation?:ResultPresentation|null;phase:string;currentMatch:FlowMatch|null;boardSide?:'winners'|'losers'|'grand_final';losersIntroPlayed?:boolean;losersIntroPending?:boolean;losersIntroRemainingSec?:number;revealedMatchIds?:number[];courts?:{count:number;showBracket:boolean;bracketSide?:'winners'|'losers'|null;spotlight:CourtSpotlight|null;boards:CourtBoard[]}|null;nextMatch?:{id:number;teamA:string|null;teamB:string|null}|null;nextWaitReason?:string|null;twenty?:TwentyFlow|null;progressionDebug?:{chapterMatches:FlowMatch[];courtFillQueue:FlowMatch[];deferredRest:boolean}|null;winnerTeamId:string|null;loserTeamId:string|null;championTeamId:string|null;lastMatchId:number|null;canGameStart:boolean;canAnnounce:boolean;canStart:boolean;canScore:boolean;canAdvance:boolean;completedMatches:number}|null;
+ flow: {ceremony?:CeremonyStep|null;placements?:Placements|null;resultPresentation?:ResultPresentation|null;phase:string;currentMatch:FlowMatch|null;boardSide?:'winners'|'losers'|'grand_final';losersIntroPlayed?:boolean;losersIntroPending?:boolean;losersIntroRemainingSec?:number;revealedMatchIds?:number[];courts?:{count:number;showBracket:boolean;bracketSide?:'winners'|'losers'|null;spotlight:CourtSpotlight|null;boards:CourtBoard[]}|null;nextMatch?:{id:number;teamA:string|null;teamB:string|null}|null;nextWaitReason?:string|null;canTransitionToFinal?:boolean;twenty?:TwentyFlow|null;progressionDebug?:{chapterMatches:FlowMatch[];courtFillQueue:FlowMatch[];deferredRest:boolean}|null;winnerTeamId:string|null;loserTeamId:string|null;championTeamId:string|null;lastMatchId:number|null;canGameStart:boolean;canAnnounce:boolean;canStart:boolean;canScore:boolean;canAdvance:boolean;completedMatches:number}|null;
  eventId:string;title:string;checkinStatus:string;checkinRevision:number;scene:string;version:number;sceneSeq:number;
  elapsedSeconds:number;durationSec:number;canComplete:boolean;
  session:{id:string;revealOrder:string[];committedAt:string}|null;
@@ -77,7 +78,7 @@ export default function DrawControl({administration,onAuthRequired,sessionVersio
  const showOpening=!administration&&!currentReview()&&(!state||!state.session||state.scene==='idle');
  useEffect(()=>onActiveChange?.(!!state?.session||showOpening),[state?.session?.id,showOpening,onActiveChange]);
  useEffect(()=>{if(!administration)preloadPresentationAssets();},[administration]);
- const bedTrack=administration?null:resolveVenueBed({review:currentReview(),scene:state?.scene,hasSession:!!state?.session,photoError,lateGame:lateGameBed});
+ const bedTrack=administration?null:resolveVenueBed({review:currentReview(),scene:state?.scene,hasSession:!!state?.session,photoError,lateGame:lateGameBed,gameProgress:state?.scene==='interval'});
  usePresentationBed(bedTrack,!administration);
  const onComplete=useCallback(()=>refresh(),[refresh]);
  return <section className={administration?'card draw-operations':'draw-monitor'} data-draw-scene={state?.scene??'loading'} data-draw-version={state?.version??0}>

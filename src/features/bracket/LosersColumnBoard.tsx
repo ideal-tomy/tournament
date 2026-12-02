@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { TOURNAMENT_EFFECTS } from '../../lib/tournamentEffects';
 import { venueFocusRound } from './bracketCamera';
 import type { StageData } from './layout';
+import type { AdvancePlacement } from './resultAdvance';
 import {
   computeLosersBoardLayout,
   type LoserSlotStatus,
@@ -15,12 +16,14 @@ function Slot({
   label,
   slot,
   lost,
+  arrived,
 }: {
   teamId: string | null;
   faces: string[];
   label: string;
   slot: number;
   lost: boolean;
+  arrived: boolean;
 }) {
   if (!teamId) {
     return (
@@ -33,7 +36,7 @@ function Slot({
     );
   }
   return (
-    <div className={`losers-slot${lost ? ' is-lost' : ''}`} data-slot={slot} data-team-id={teamId}>
+    <div className={`losers-slot${lost ? ' is-lost' : ''}${arrived ? ' is-arrival' : ''}`} data-slot={slot} data-team-id={teamId}>
       <span className="losers-faces">
         {faces.slice(0, 2).map((face, index) => (
           face ? <img key={`${face}-${index}`} src={face} alt="" /> : <span key={index} className="losers-face-empty" />
@@ -104,6 +107,7 @@ export default function LosersColumnBoard({
   highlightMatchId = null,
   frameMatchId = null,
   pulseMatchIds = [],
+  arrivalSlots = [],
   focusRound: focusRoundOverride = null,
   drawFromMatchId = null,
   layoutOverride,
@@ -121,6 +125,7 @@ export default function LosersColumnBoard({
   frameMatchId?: number | null;
   /** 進行中の試合、または勝利確定後の次の枠 */
   pulseMatchIds?: number[];
+  arrivalSlots?: AdvancePlacement[];
   /** 会場表のカメラが映す回戦。未指定なら進行状態から決める */
   focusRound?: number | null;
   /** 勝ち上がり演出で伸ばす線の元試合 */
@@ -254,6 +259,7 @@ export default function LosersColumnBoard({
                         faces={slot.teamId ? faceUrlByTeamId[slot.teamId] ?? [] : []}
                         label={slot.teamId ? labelByTeamId[slot.teamId] ?? '' : ''}
                         lost={slotLost(data, match.id, slotIndex)}
+                        arrived={arrivalSlots.some(({ targetMatchId, targetSlot }) => targetMatchId === match.id && targetSlot === slotIndex)}
                       />
                     ))}
                   </div>

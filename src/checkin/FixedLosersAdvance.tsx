@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { deriveLosersSkeleton } from '../features/bracket/losersSkeleton';
 import { makeFixedLosersBoard } from '../features/bracket/losersFixedBoard';
 import { snapshotAfterResultEvent } from '../features/bracket/resultEventSnapshot';
+import { maskUnrevealedAdvances } from '../features/bracket/resultAdvance';
 import { toStageData } from '../features/bracket/stageData';
 import type { LosersBoardLayout } from '../features/bracket/losersBoard';
 import type { StageData } from '../features/bracket/layout';
@@ -11,11 +12,15 @@ import { portraitUrlFor } from './portraitCache';
 
 type Prepared = { data: StageData; layout: LosersBoardLayout; source: number; target: number; slot: 0 | 1 | null };
 
-export async function prepareFixedLosersAdvance(presentation: NonNullable<NonNullable<DrawState['flow']>['resultPresentation']>): Promise<Prepared | null> {
+export async function prepareFixedLosersAdvance(presentation: NonNullable<NonNullable<DrawState['flow']>['resultPresentation']>, revealedMatchIds?: number[]): Promise<Prepared | null> {
   const before = presentation.beforeBracket;
   const [a, b, result] = await Promise.all([deriveLosersSkeleton(before, 0), deriveLosersSkeleton(before, 1), snapshotAfterResultEvent(before, presentation.match.id, presentation.winnerTeamId)]);
   if (!a.ok || !b.ok || !result.ok || JSON.stringify(a.skeleton) !== JSON.stringify(b.skeleton)) return null;
-  const data = toStageData(result.snapshot);
+  const after = toStageData(result.snapshot);
+  const data = maskUnrevealedAdvances(after, new Set([
+    ...(revealedMatchIds ?? toStageData(before).match.map(match => match.id)),
+    presentation.match.id,
+  ]));
   const layout = makeFixedLosersBoard(data, a.skeleton);
   const link = layout?.connectors.find(item => item.fromMatchId === presentation.match.id);
   if (!layout || !link) return null;
@@ -31,9 +36,9 @@ export async function prepareFixedLosersAdvance(presentation: NonNullable<NonNul
 }
 
 /** イベント直後の表示データから同じ固定経路を再生する。 */
-export default function FixedLosersAdvance({ state, winnerOverlay, controlledTime }: { state: DrawState; winnerOverlay: ReactNode; controlledTime?: number }) {
+export default function FixedLosersAdvance({ state, winnerOverlay, controlledTime, resultEventId }: { state: DrawState; winnerOverlay: ReactNode; controlledTime?: number; resultEventId?: string }) {
   const presentation = state.flow?.resultPresentation;
-  const key = `${state.eventId}:${presentation?.match.id ?? ''}:${presentation?.winnerTeamId ?? ''}:${state.sceneSeq}`;
+  const key = `${state.eventId}:${resultEventId ?? state.sceneSeq}`;
   const [prepared, setPrepared] = useState<{ key: string; value: Prepared } | null>(null);
   const [failed, setFailed] = useState(false);
   const [elapsed, setElapsed] = useState(state.elapsedSeconds);
@@ -41,7 +46,7 @@ export default function FixedLosersAdvance({ state, winnerOverlay, controlledTim
     let cancelled = false;
     setFailed(false);
     if (!presentation) { setFailed(true); return; }
-    prepareFixedLosersAdvance(presentation).then(value => {
+    prepareFixedLosersAdvance(presentation, state.flow?.revealedMatchIds ?? []).then(value => {
       if (cancelled) return;
       if (!value) { setFailed(true); return; }
       setPrepared({ key, value });
@@ -67,6 +72,7 @@ export default function FixedLosersAdvance({ state, winnerOverlay, controlledTim
   const { data, layout, source, target, slot } = prepared.value;
   const time = controlledTime ?? elapsed;
   return <div className="audience-advance" data-advance-from={source} data-advance-to={target}>
+    <h2 className="advance-caption">ルーザーズ</h2>
     <div className="advance-full" style={{ opacity: 1 }}><div className="advance-board">
       <LosersColumnBoard data={data} layoutOverride={layout} faceUrlByTeamId={faces} labelByTeamId={labels} frameMatchId={source} pulseMatchIds={time >= 2 && target !== -1 ? [target] : []} previewAdvance={{ fromMatchId: source, targetMatchId: target, targetSlot: slot, elapsed: time }} />
     </div></div>

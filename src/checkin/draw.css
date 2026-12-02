@@ -49,6 +49,7 @@
 }
 .losers-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:0}
 .losers-slot.is-lost{opacity:.4}
+.losers-slot.is-arrival .losers-faces{border-radius:6px;outline:2px solid #fef3c7;outline-offset:3px}
 .losers-faces{display:flex;gap:4px;justify-content:center;max-width:100%}
 .losers-faces img,.losers-face-empty{width:40px;height:40px;object-fit:cover;border-radius:6px;background:#1e293b}
 .losers-team-name{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f8fafc;font-size:12px;font-weight:800;line-height:1.2;text-align:center}
@@ -96,6 +97,7 @@
   .bracket-match-current .bracket-frame-halo{animation:none;stroke-opacity:.7}
 }
 .audience-advance{position:relative;width:100%;height:100%;min-height:0}
+.advance-caption{position:absolute;z-index:1;top:12px;left:16px;right:16px;margin:0;text-align:center;color:#e2e8f0;font-size:clamp(18px,2vw,26px);font-weight:700;pointer-events:none}
 .audience-advance>.advance-before,.audience-advance>.advance-after,.audience-advance>.advance-stage,.audience-advance>.advance-rise,.audience-advance>.advance-arrived,.audience-advance>.advance-full,.audience-advance>.advance-board,.audience-advance>.advance-overlay,.audience-advance>.advance-winner-out{position:absolute;inset:0}
 .audience-advance>.advance-full,.audience-advance>.advance-arrived{opacity:0}
 .advance-full>.advance-board,.advance-rise>.advance-board,.advance-arrived>.advance-board{position:absolute;inset:0;width:100%;height:100%}

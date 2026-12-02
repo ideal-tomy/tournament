@@ -5,7 +5,7 @@ import FixedLosersAdvance from './FixedLosersAdvance';
 import { venueNextMatchId, venuePulseMatchIds } from '../features/bracket/bracketCamera';
 import { getMatchBracketKind } from '../features/progression/tiers';
 import { toStageData } from '../features/bracket/stageData';
-import { maskUnrevealedAdvances, resolveLoserDropPlacement } from '../features/bracket/resultAdvance';
+import { maskUnrevealedAdvances, resolveLoserDropPlacement, type AdvancePlacement } from '../features/bracket/resultAdvance';
 import { ratedName, toPresentationTeam } from './presentationAdapter';
 import type { CourtSpotlight, DrawState } from './DrawControl';
 import { portraitUrlFor } from './portraitCache';
@@ -86,7 +86,7 @@ function winnersFinalist(state: DrawState) {
   const alive = getActiveWinnersTeamIds(data);
   if (alive.length !== 1) return null;
   const final = [...wb].reverse().find((match) => match.opponent1?.id != null && match.opponent2?.id != null);
-  if (!final) return null;
+  if (!final || !state.flow?.revealedMatchIds?.includes(final.id)) return null;
   const winnerId = alive[0];
   const slotId = (slot: 0 | 1) => {
     const opp = slot === 0 ? final.opponent1 : final.opponent2;
@@ -152,28 +152,27 @@ export function SavedBracket({
     nextIdOf: (id) => venueNextMatchId(data, side === 'losers' ? 'losers' : side === 'grand_final' ? 'grand_final' : 'winners', id),
   });
   // ウィナーズからの落下は線を描かず、ルーザーズ表に出たとき入り先だけ点滅する。
+  const loserArrivals: AdvancePlacement[] = [];
   if (side === 'losers') {
     const presentation = state.flow?.resultPresentation;
     const loserId = state.flow?.loserTeamId;
-    if (presentation?.beforeBracket && loserId && presentation.match.kind === 'winner' && revealedMatchIds.has(presentation.match.id)) {
+    if (!state.flow?.courts && presentation?.beforeBracket && loserId && presentation.match.kind === 'winner' && revealedMatchIds.has(presentation.match.id)) {
       const drop = resolveLoserDropPlacement(
         toStageData(presentation.beforeBracket),
         data,
         presentation.match.id,
         loserId,
       );
-      if (drop && !pulseMatchIds.includes(drop.targetMatchId)) pulseMatchIds.push(drop.targetMatchId);
+      if (drop) loserArrivals.push(drop);
     }
     for (const board of boards) {
-      if (board.stage !== 'result' || !board.match || board.match.kind !== 'winner' || !board.loserTeamId || !presentation?.beforeBracket || !revealedMatchIds.has(board.match.id)) continue;
-      const drop = resolveLoserDropPlacement(
-        toStageData(presentation.beforeBracket),
-        data,
-        board.match.id,
-        board.loserTeamId,
-      );
-      if (drop && !pulseMatchIds.includes(drop.targetMatchId)) pulseMatchIds.push(drop.targetMatchId);
+      if (board.stage !== 'result' || !board.match || board.match.kind !== 'winner' || !board.loserTeamId || !revealedMatchIds.has(board.match.id)) continue;
+      const drop = board.loserDrop ?? resolveLoserDropPlacement(null, data, board.match.id, board.loserTeamId);
+      if (drop) loserArrivals.push(drop);
     }
+  }
+  for (const drop of loserArrivals) {
+    if (!pulseMatchIds.includes(drop.targetMatchId)) pulseMatchIds.push(drop.targetMatchId);
   }
   const faceUrlByTeamId = Object.fromEntries(
     state.teams.map((team) => [
@@ -209,6 +208,7 @@ export function SavedBracket({
             calledMatchIds={calledMatchIds}
             highlightMatchId={liveMatchIds[0] ?? calledMatchIds[0] ?? null}
             pulseMatchIds={pulseMatchIds}
+            arrivalSlots={loserArrivals}
             focusRound={activeRoundOverride === false ? 1 : null}
           />
         ) : (
@@ -300,14 +300,11 @@ function CourtSpotlightView({ state, spot }: { state: DrawState; spot: CourtSpot
       boardSide: spot.match.kind === 'loser' ? 'losers' : spot.match.kind === 'grand_final' ? 'grand_final' : 'winners',
     },
   };
-  const Advance = spot.match.kind === 'loser' ? FixedLosersAdvance : AnimatedBracketAdvance;
-  return (
-    <Advance
-      key={`${spot.id}-bracket`}
-      state={advance}
-      winnerOverlay={<WinnerBoard contained settled team={team} opponent={opponent} dropLabel={drop} />}
-    />
-  );
+  const key = `${spot.id}-bracket`;
+  const winnerOverlay = <WinnerBoard contained settled team={team} opponent={opponent} dropLabel={drop} />;
+  return spot.match.kind === 'loser'
+    ? <FixedLosersAdvance key={key} state={advance} resultEventId={spot.id} winnerOverlay={winnerOverlay} />
+    : <AnimatedBracketAdvance key={key} state={advance} winnerOverlay={winnerOverlay} />;
 }
 
 function placeTeams(state: DrawState, ids: string[] | undefined) {
@@ -324,6 +321,7 @@ export default function FlowPresentation({ state, controlledTime }: { state: Dra
         const Advance = match.kind === 'loser' ? FixedLosersAdvance : AnimatedBracketAdvance;
         return (
           <Advance
+            key={`${state.eventId}:${state.sceneSeq}`}
             state={state}
             controlledTime={controlledTime}
             winnerOverlay={

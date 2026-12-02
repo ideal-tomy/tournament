@@ -12,7 +12,7 @@ import {
   type BracketBoardSide,
   type StageData,
 } from './layout';
-import { getMatchBracketKind } from '../progression/tiers';
+import { getMatchBracketKind, getMatchRoundLabel } from '../progression/tiers';
 
 function boardSideForMatch(data: StageData, matchId: number): BracketBoardSide {
   const match = data.match.find((row) => row.id === matchId);
@@ -29,9 +29,32 @@ function layoutFocusForAdvance(data: StageData, boardSide: BracketBoardSide, mat
   return fullBoardFocus(attachGrandFinal);
 }
 
-function blankSlot(match: BMMatch, slot: 0 | 1) {
-  if (slot === 0) match.opponent1 = { id: null };
-  else match.opponent2 = { id: null };
+export type AdvancePlacement = { targetMatchId: number; targetSlot: 0 | 1 };
+
+function forwardPlacements(data: StageData, source: BMMatch, participantId: number, loser: boolean): AdvancePlacement[] {
+  const sourceKind = getMatchBracketKind(data, source);
+  if (loser && sourceKind === 'loser') return [];
+  const drop = loser && sourceKind === 'winner';
+  const round = getMatchRoundLabel(data, source);
+  // 正本の同じチームを進行先の表・回戦順でたどり、次の実試合までをこの結果の進出枠とする。
+  const candidates = data.match.flatMap(match => {
+    const kind = getMatchBracketKind(data, match);
+    const targetRound = getMatchRoundLabel(data, match);
+    const forward = drop
+      ? kind === 'loser'
+      : (kind === sourceKind && targetRound > round) || (sourceKind !== 'grand_final' && kind === 'grand_final');
+    if (!forward) return [];
+    const slot: 0 | 1 | null = match.opponent1?.id === participantId ? 0 : match.opponent2?.id === participantId ? 1 : null;
+    return slot == null ? [] : [{ match, slot, targetRound, final: kind === 'grand_final' }];
+  }).sort((a, b) => Number(a.final) - Number(b.final) || a.targetRound - b.targetRound);
+
+  const placements: AdvancePlacement[] = [];
+  for (const { match, slot } of candidates) {
+    placements.push({ targetMatchId: match.id, targetSlot: slot });
+    // BYE は反対枠自体が null。相手待ちの枠は { id: null } なのでここで止まる。
+    if ((slot === 0 ? match.opponent2 : match.opponent1) !== null) break;
+  }
+  return placements;
 }
 
 /**
@@ -39,24 +62,36 @@ function blankSlot(match: BMMatch, slot: 0 | 1) {
  * 元の試合枠の勝敗はそのまま。進行データの勝敗は変えない。
  */
 export function maskUnrevealedAdvances(data: StageData, revealMatchIds: ReadonlySet<number>): StageData {
-  const hidden = new Set<number>();
-  const sources = new Set<number>();
+  const hidden = new Map<number, Set<0 | 1>>();
   for (const match of data.match) {
     if (match.status < Status.Completed || revealMatchIds.has(match.id)) continue;
-    sources.add(match.id);
+    if (match.opponent1?.id == null || match.opponent2?.id == null) continue;
     const winner = getWinnerParticipantId(match);
     const loser = getLoserParticipantId(match);
-    if (winner != null) hidden.add(winner);
-    if (loser != null) hidden.add(loser);
+    const placements = [
+      ...(winner == null ? [] : forwardPlacements(data, match, winner, false)),
+      ...(loser == null ? [] : forwardPlacements(data, match, loser, true)),
+    ];
+    for (const { targetMatchId, targetSlot } of placements) {
+      if (revealMatchIds.has(targetMatchId)) continue;
+      const slots = hidden.get(targetMatchId) ?? new Set();
+      slots.add(targetSlot);
+      hidden.set(targetMatchId, slots);
+    }
   }
   if (!hidden.size) return data;
-  const next = structuredClone(data);
-  for (const match of next.match) {
-    if (sources.has(match.id)) continue;
-    if (match.opponent1?.id != null && hidden.has(match.opponent1.id)) blankSlot(match, 0);
-    if (match.opponent2?.id != null && hidden.has(match.opponent2.id)) blankSlot(match, 1);
-  }
-  return next;
+  return {
+    ...data,
+    match: data.match.map(match => {
+      const slots = hidden.get(match.id);
+      if (!slots) return match;
+      return {
+        ...match,
+        opponent1: slots.has(0) ? { id: null, position: match.opponent1?.position } : match.opponent1,
+        opponent2: slots.has(1) ? { id: null, position: match.opponent2?.position } : match.opponent2,
+      };
+    }),
+  };
 }
 
 /** Locate a committed winner's actual source and destination. No bracket decisions are made here. */
@@ -103,11 +138,11 @@ export function resolveResultAdvance(before: StageData, after: StageData, matchI
  * 送り元からの線は描かないので、試合とスロットだけを渡す。
  */
 export function resolveLoserDropPlacement(
-  before: StageData,
+  before: StageData | null,
   after: StageData,
   matchId: number,
   loserTeamId: string,
-): { targetMatchId: number; targetSlot: 0 | 1 } | null {
+): AdvancePlacement | null {
   const completed = after.match.find((m) => m.id === matchId);
   if (!completed || completed.status < 4) return null;
   if (getMatchBracketKind(after, completed) !== 'winner') return null;
@@ -117,23 +152,11 @@ export function resolveLoserDropPlacement(
       : completed.opponent2?.result === 'loss'
         ? completed.opponent2
         : null;
-  if (!loserParticipant?.id) return null;
+  if (loserParticipant?.id == null) return null;
   if (resolveTeamId(loserParticipant.id, after.participant) !== loserTeamId) return null;
 
-  for (const match of after.match) {
-    if (getMatchBracketKind(after, match) !== 'loser') continue;
-    for (const slot of [0, 1] as const) {
-      const afterOpp = slot === 0 ? match.opponent1 : match.opponent2;
-      if (afterOpp?.id !== loserParticipant.id) continue;
-      const beforeMatch = before.match.find((row) => row.id === match.id);
-      const beforeOpp = beforeMatch
-        ? slot === 0
-          ? beforeMatch.opponent1
-          : beforeMatch.opponent2
-        : null;
-      if (beforeOpp?.id === loserParticipant.id) continue;
-      return { targetMatchId: match.id, targetSlot: slot };
-    }
-  }
-  return null;
+  return forwardPlacements(after, completed, loserParticipant.id, true).filter(({ targetMatchId, targetSlot }) => {
+    const previous = before?.match.find(row => row.id === targetMatchId);
+    return (targetSlot === 0 ? previous?.opponent1 : previous?.opponent2)?.id !== loserParticipant.id;
+  }).at(-1) ?? null;
 }

@@ -46,13 +46,15 @@ export const TOURNAMENT_EFFECTS = {
     cardOpen: audioFile('トランプが開かれたとき.mp3'),
     teamConfirm: audioFile('team-confirm.mp3'),
     pairImpact: audioFile('audiopapkin-sound-design-elements-impact-sfx-ps-130-420088.mp3'),
-    /** 待機・オープニングからペア発表直前まで。 */
-    prePair: audioFile('289376547.m4a'),
+    /** 待機画面・ペア発表前のBGM。 */
+    prePair: audioFile('待機.m4a'),
     /** ペア発表後〜セミファイナル手前の通常進行。 */
-    opening: audioFile('オープニング.mp3'),
+    opening: audioFile('旧オープニング.mp3'),
+    /** 2台・3台での試合進行中。 */
+    gameProgress: audioFile('ゲーム進行中.mp3'),
     /** セミファイナル開始以降の会場BGM。 */
-    final: audioFile('final.m4a'),
-    pair: audioFile('ペア.mp3'),
+    final: audioFile('セミファイナル.m4a'),
+    pair: audioFile('セミファイナル.m4a'),
     challenger: audioFile('announce-challenger-en-jp.mp3'),
     fight: audioFile('announce-fight-en.mp3'),
     semifinal: audioFile('announce-semifinal-round-sf.mp3'),
@@ -67,7 +69,7 @@ function flattenUrls(value: unknown): string[] {
   return Object.values(value).flatMap(flattenUrls);
 }
 
-export const TOURNAMENT_EFFECT_ASSET_URLS = flattenUrls(TOURNAMENT_EFFECTS);
+export const TOURNAMENT_EFFECT_ASSET_URLS = [...new Set(flattenUrls(TOURNAMENT_EFFECTS))];
 export const TOURNAMENT_EFFECT_IMAGE_URLS = TOURNAMENT_EFFECT_ASSET_URLS.filter(
   (url) => !url.endsWith('.mp3') && !url.endsWith('.m4a') && !url.endsWith('.mp4'),
 );

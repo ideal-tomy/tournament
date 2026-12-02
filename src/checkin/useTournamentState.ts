@@ -19,6 +19,7 @@ function same(previous: DrawState, next: DrawState) {
   return previous.version === next.version && previous.checkinRevision === next.checkinRevision && previous.openingVersion === next.openingVersion
     && previous.participants.length === next.participants.length
     && previous.flow?.canStart === next.flow?.canStart && previous.flow?.canGameStart === next.flow?.canGameStart
+    && previous.flow?.canTransitionToFinal === next.flow?.canTransitionToFinal
     && previous.flow?.canAdvance === next.flow?.canAdvance && previous.canComplete === next.canComplete
     && courtBeat(previous) === courtBeat(next);
 }

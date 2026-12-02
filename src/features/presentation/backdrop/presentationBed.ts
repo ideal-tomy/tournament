@@ -10,11 +10,12 @@ export const BED_PAIR_LOOP_CROSSFADE_SEC = 8;
 export const BED_SCENE_CROSSFADE_SEC = 1.5;
 const BED_VOLUME = 0.4;
 
-export type BedTrack = 'prePair' | 'opening' | 'pair' | 'final' | 'ending';
+export type BedTrack = 'prePair' | 'opening' | 'gameProgress' | 'pair' | 'final' | 'ending';
 
 const BED_URL: Record<BedTrack, string> = {
   prePair: FX.audio.prePair,
   opening: FX.audio.opening,
+  gameProgress: FX.audio.gameProgress,
   pair: FX.audio.pair,
   final: FX.audio.final,
   /** No dedicated ending track yet; replace this URL when one is added. */
@@ -36,11 +37,14 @@ export function resolveVenueBed(input: {
   photoError: boolean;
   /** セミファイナルが一度でも始まった大会では下がらない。 */
   lateGame?: boolean;
+  /** 2台・3台での試合進行が始まった。 */
+  gameProgress?: boolean;
 }): BedTrack {
   const showingPair = input.hasSession && !input.photoError
     && (input.review === 'draw' || (input.review == null && input.scene === 'draw'));
   if (showingPair) return 'pair';
   if (input.lateGame) return 'final';
+  if (input.gameProgress) return 'gameProgress';
   const liveShow = input.review == null;
   const beforePair = liveShow && (!input.hasSession || input.scene === 'idle');
   if (beforePair) return 'prePair';

@@ -8,6 +8,7 @@ describe('resolveVenueBed', () => {
     expect(resolveVenueBed({ ...idle, hasSession: false, scene: undefined })).toBe('prePair');
     expect(resolveVenueBed(idle)).toBe('prePair');
     expect(resolveVenueBed({ ...idle, scene: 'draw' })).toBe('pair');
+    expect(resolveVenueBed({ ...idle, scene: 'interval', gameProgress: true })).toBe('gameProgress');
     for (const scene of ['bracket', 'vs_card', 'interval', 'match_live', 'result', 'award', 'finished'] as const) {
       expect(resolveVenueBed({ ...idle, scene })).toBe('opening');
     }
@@ -15,6 +16,7 @@ describe('resolveVenueBed', () => {
 
   it('switches to the final-track bed after semifinal has started', () => {
     expect(resolveVenueBed({ ...idle, scene: 'vs_card', lateGame: true })).toBe('final');
+    expect(resolveVenueBed({ ...idle, scene: 'interval', gameProgress: true, lateGame: true })).toBe('final');
     expect(resolveVenueBed({ ...idle, scene: 'draw', lateGame: true })).toBe('pair');
   });
 

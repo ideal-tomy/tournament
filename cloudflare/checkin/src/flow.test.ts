@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
+import { Status } from 'brackets-model';
 import { setup } from './testSupport';
 import {WINNER_ADVANCE_SEC} from '../../../src/features/presentation/advanceTiming';
 import {buildDoubleElimination,toStageData,type BracketSnapshot} from '../../../src/features/bracket/manager';
 import {getChapterMatches,getCourtFillMatches,getMatchBracketKind,getMatchRoundLabel} from '../../../src/features/progression/progression';
+import { firstBoardAutoFill } from '../../../src/checkin/firstBoardAutoFill';
+import type { DrawState } from '../../../src/checkin/DrawControl';
 import {hasUnfinishedCourtMatch} from './flow';
+import type {AdvancePlacement} from '../../../src/features/bracket/resultAdvance';
 interface View {scene:string;version:number;sceneSeq:number;participants:{id:string;rating:number|null}[];session:{id:string}|null;flow:{ceremony:string|null;placements:{first:string;second:string[];third:string[]}|null;phase:string;nextMatch:unknown|null;currentMatch:{id:number;teamA:string;teamB:string;kind:string;round:number}|null;championTeamId:string|null;canStart:boolean;canAdvance:boolean;canGameStart:boolean;completedMatches:number;revealedMatchIds?:number[]};bracket:unknown;teams:{id:string}[]}
 async function prepared(count=8){const s=setup();await s.login();for(let i=0;i<count;i++)await s.create(`player ${i}`);const reception=await s.request('/api/checkin/state').then(r=>r.json()) as {revision:number};await s.request('/api/checkin/close','POST',{requestId:crypto.randomUUID(),expectedRevision:reception.revision});expect((await s.pair()).status).toBe(200);expect((await s.request('/api/draw/start','POST',{requestId:crypto.randomUUID(),expectedVersion:1})).status).toBe(200);
  const view=()=>s.request('/api/draw/state').then(r=>r.json()) as Promise<View>;
@@ -99,7 +103,7 @@ describe('one continuous tournament with automatic scheduling',()=>{
   expect((await s.command('courts-open',{count:4})).response.status).toBe(400);
   expect((await s.command('court-start',{board:1})).response.status).toBe(409);
   expect((await s.command('courts-open',{count:2})).response.status).toBe(200);
-  type Courts={count:number;showBracket:boolean;bracketSide:'winners'|'losers'|null;spotlight:{kind:string;board:number;elapsed:number;winnerSec:number;resultPresentation:{match:{id:number}}|null}|null;boards:{board:number;matchId:number|null;stage:string;showing:boolean;match:{id:number;kind:string;round:number;roundName:string}|null}[]};
+  type Courts={count:number;showBracket:boolean;bracketSide:'winners'|'losers'|null;spotlight:{kind:string;board:number;elapsed:number;winnerSec:number;resultPresentation:{match:{id:number}}|null}|null;boards:{board:number;matchId:number|null;stage:string;showing:boolean;loserTeamId?:string;loserDrop?:AdvancePlacement|null;match:{id:number;kind:string;round:number;roundName:string}|null}[]};
   const courts=async()=>{const v=await s.view();return {v,c:(v.flow as typeof v.flow&{courts:Courts|null}).courts};};
   let {v,c}=await courts();expect(v.scene).toBe('interval');expect(c!.boards.map(b=>b.stage)).toEqual(['call','call']);
   const assigned=c!.boards.map(b=>b.matchId);
@@ -124,11 +128,20 @@ describe('one continuous tournament with automatic scheduling',()=>{
   const firstWonMatchId=c!.boards[0].matchId!;
   const scored=await s.command('court-winner',{board:1,winnerSlot:0});expect(scored.response.status).toBe(200);
   ({v,c}=await courts());expect(c!.boards.map(b=>b.stage)).toEqual(['result','live']);expect(c!.boards[1].matchId).toBe(other);
+  const {loserDrop,loserTeamId}=c!.boards[0];
+  expect(loserDrop).toBeTruthy();
+  const resultData=toStageData(v.bracket as BracketSnapshot);
+  const landed=resultData.match.find(match=>match.id===loserDrop!.targetMatchId)!;
+  expect(getMatchBracketKind(resultData,landed)).toBe('loser');
+  const opponent=loserDrop!.targetSlot===0?landed.opponent1:landed.opponent2;
+  expect(resultData.participant.find(person=>person.id===opponent?.id)?.name).toBe(loserTeamId);
+  expect(v.flow.revealedMatchIds).not.toContain(firstWonMatchId);
   expect(c!.spotlight).toMatchObject({kind:'vs',board:2});expect((await s.command('court-next',{board:1})).response.status).toBe(409);
   later(9);({v,c}=await courts());expect(c!.spotlight).toMatchObject({kind:'winner',board:1,winnerSec:9});expect(c!.spotlight!.resultPresentation!.match.id).toBe(c!.boards[0].matchId);
   later(9);({v,c}=await courts());expect(c!.boards[1].stage).toBe('live');expect(c!.spotlight).toMatchObject({kind:'winner',board:1});expect(c!.spotlight!.elapsed).toBeGreaterThan(9);
   later(WINNER_ADVANCE_SEC);({v,c}=await courts());expect(c!.boards[1].stage).toBe('live');expect(c!.spotlight).toBeNull();
   expect(v.flow.revealedMatchIds).toContain(firstWonMatchId);
+  expect(c!.boards[0].loserDrop).toEqual(loserDrop);
   expect(s.db.prepare("SELECT COUNT(*) n FROM matches WHERE status='in_progress'").get()!.n).toBe(1);
   expect((await s.request('/api/tournament/court-winner','POST',scored.body)).status).toBe(200);expect((await s.view()).version).toBe(v.version);
   const fillIds=(view:View,courtsState:Courts,exceptBoard?:number)=>{
@@ -146,6 +159,17 @@ describe('one continuous tournament with automatic scheduling',()=>{
   while(v.scene==='interval'&&guard++<300){
    later(30);
    ({v,c}=await courts());if(v.scene!=='interval'||!c)break;
+   const currentData=toStageData(v.bracket as BracketSnapshot);
+   const readyGrandFinal=currentData.match.find(match=>getMatchBracketKind(currentData,match)==='grand_final'&&match.status===Status.Ready&&match.opponent1?.id!=null&&match.opponent2?.id!=null);
+   const clearToMove=c.boards.every(board=>board.stage!=='call'&&board.stage!=='live'&&!board.showing)&&!c.spotlight;
+   if(readyGrandFinal&&!hasUnfinishedCourtMatch(currentData)&&clearToMove){
+    expect((v.flow as typeof v.flow&{canTransitionToFinal?:boolean}).canTransitionToFinal).toBe(true);
+    const releaseBoard=firstBoardAutoFill(v as unknown as DrawState);
+    expect(releaseBoard).not.toBeNull();
+    const moved=await s.command('court-next',{board:releaseBoard});expect(moved.response.status).toBe(200);
+    v=await s.view();expect(v.scene).toBe('vs_card');expect(v.flow.currentMatch?.id).toBe(readyGrandFinal.id);
+    break;
+   }
    if(c.spotlight?.kind==='losers-intro')continue;
    const board=c.boards.find(b=>b.stage==='call')??c.boards.find(b=>b.stage==='live')??c.boards.find(b=>b.stage==='result')??c.boards.find(b=>b.stage==='idle'&&b.matchId==null);
    if(!board)break;
@@ -176,6 +200,25 @@ describe('one continuous tournament with automatic scheduling',()=>{
   expect(sawLoser).toBe(true);expect(v.scene).toBe('vs_card');expect(v.flow.currentMatch?.kind).toBe('grand_final');
   const finalData=toStageData(v.bracket as BracketSnapshot);
   expect(finalData.match.filter(match=>getMatchBracketKind(finalData,match)!=='grand_final'&&match.status<4&&match.opponent1?.id!=null&&match.opponent2?.id!=null)).toHaveLength(0);
+  if(teamCount===20){
+   const finalIds:number[]=[];let finalState=v;
+   for(let round=0;round<2;round++){
+    expect(finalState.scene).toBe('vs_card');expect(finalState.flow.currentMatch?.kind).toBe('grand_final');
+    const match=finalState.flow.currentMatch!;finalIds.push(match.id);s.age();
+    expect((await s.command('start')).response.status).toBe(200);
+    const scored=await s.command('winner',{winnerSlot:round===0?1:0});expect(scored.response.status).toBe(200);
+    expect((await s.view()).scene).toBe('result');finalState=await s.advance();
+   }
+   expect(new Set(finalIds).size).toBe(2);expect(finalState.scene).toBe('award');
+   expect(finalState.flow.championTeamId).toBeTruthy();
+   const finalRows=finalIds.map(id=>s.db.prepare('SELECT status,winner_team_id,team_a_id,team_b_id FROM matches WHERE id=?').get(`cf-rehearsal-001-bm-${id}`) as {status:string;winner_team_id:string;team_a_id:string;team_b_id:string});
+   expect(finalRows).toHaveLength(2);expect(finalRows.every(row=>row.status==='done'&&row.winner_team_id)).toBe(true);
+   expect(finalRows.every(row=>row.team_a_id&&row.team_b_id)).toBe(true);
+   expect(finalRows.some(row=>row.winner_team_id===finalState.flow.championTeamId)).toBe(true);
+   let ceremony=finalState;const steps=[ceremony.flow.ceremony];
+   while(ceremony.scene==='award'&&steps.length<6){ceremony=await s.advance();if(ceremony.scene==='award')steps.push(ceremony.flow.ceremony);}
+   expect(steps).toEqual(['third','second','champion','podium']);expect(ceremony.scene).toBe('finished');
+  }
   }finally{vi.useRealTimers();}
   expect(s.db.prepare("SELECT COUNT(*) n FROM matches WHERE status='in_progress'").get()!.n).toBe(0);
  },120000);
