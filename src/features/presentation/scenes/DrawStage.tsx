@@ -119,8 +119,8 @@ export default function DrawStage({
             const lastParticipant = teamIndex === teams.length - 1 && memberIndex === members.length - 1;
 
             const shell = card.querySelector<HTMLElement>('.draw-card-shell');
-            const back = card.querySelector<HTMLElement>('.draw-card-back');
-            const front = card.querySelector<HTMLElement>('.draw-card-front');
+            const back = card.querySelector<HTMLElement>('[data-card-face="back"]');
+            const front = card.querySelector<HTMLElement>('[data-card-face="front"]');
             const dart = card.querySelector<HTMLElement>('.draw-dart');
             const streak = card.querySelector<HTMLElement>('.draw-dart-streak');
             const flash = card.querySelector<HTMLElement>('.draw-impact-flash');
@@ -361,14 +361,14 @@ function RevealCard({
   return (
     <div className={`draw-reveal-card invisible absolute ${compact ? 'scale-75' : ''}`}>
       <div className="draw-card-shell relative h-[min(66vh,620px)] aspect-[2/3] [transform-style:preserve-3d]">
-        <div className="draw-card-back absolute inset-0 [backface-visibility:hidden]">
+        <div data-card-face="back" className="absolute inset-0 [backface-visibility:hidden]">
           <img src={FX.cards.back} alt="カード裏面" className="h-full w-full object-contain drop-shadow-[0_18px_40px_rgba(0,0,0,.65)]" />
           <img src={FX.cards.impactMark} alt="" className="draw-impact-mark invisible pointer-events-none absolute left-1/2 top-1/2 z-20 h-[30%] w-[30%] -translate-x-1/2 -translate-y-1/2 object-contain opacity-80" />
           <div className="draw-dart invisible pointer-events-none">
             <img src={FX.darts.main} alt="" />
           </div>
         </div>
-        <div className="draw-card-front absolute inset-0 overflow-hidden rounded-2xl border border-amber-200/40 bg-slate-950 shadow-[0_18px_40px_rgba(0,0,0,.65)] [backface-visibility:hidden] [transform:rotateY(180deg)]">
+        <div data-card-face="front" className="absolute inset-0 overflow-hidden rounded-2xl border border-amber-200/40 bg-slate-950 shadow-[0_18px_40px_rgba(0,0,0,.65)] [backface-visibility:hidden] [transform:rotateY(180deg)]">
           <div className="draw-player-reveal absolute inset-0">
             <ParticipantFace participant={participant} className="h-full w-full" />
             <p className="absolute inset-x-3 bottom-4 z-[1] m-0 text-center text-[clamp(18px,2vw,28px)] font-black leading-tight text-white [text-shadow:0_2px_0_#000,0_0_12px_#000]">
