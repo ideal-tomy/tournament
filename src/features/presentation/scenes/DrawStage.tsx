@@ -119,6 +119,8 @@ export default function DrawStage({
             const lastParticipant = teamIndex === teams.length - 1 && memberIndex === members.length - 1;
 
             const shell = card.querySelector<HTMLElement>('.draw-card-shell');
+            const back = card.querySelector<HTMLElement>('.draw-card-back');
+            const front = card.querySelector<HTMLElement>('.draw-card-front');
             const dart = card.querySelector<HTMLElement>('.draw-dart');
             const streak = card.querySelector<HTMLElement>('.draw-dart-streak');
             const flash = card.querySelector<HTMLElement>('.draw-impact-flash');
@@ -126,13 +128,16 @@ export default function DrawStage({
             const impactMark = card.querySelector<HTMLElement>('.draw-impact-mark');
             const playerReveal = card.querySelectorAll<HTMLElement>('.draw-player-reveal');
 
-            // Each beat ends on a still: land → dart sticks → card turns with the dart → face holds.
+            // Each beat ends on a still: land → dart sticks → edge-on switch → face holds.
             const start = tl.duration();
             const fly = start + seconds('cardEnter') + seconds('cardSettle');
             const hit = fly + seconds('dartFlight');
             const flip = hit + seconds('impactBurst') + seconds('impactHold');
+            const flipMidpoint = flip + seconds('cardFlip') / 2;
             const leave = flip + seconds('cardFlip') + seconds('playerReveal') + seconds('revealHold');
             tl.set([dart, streak, flash, ring, impactMark], { autoAlpha: 0 }, start)
+              .set(back, { opacity: 1 }, start)
+              .set(front, { opacity: 0 }, start)
               .set(playerReveal, { autoAlpha: 0 }, start)
               .set(shell, { rotationY: 0, x: 0 }, start)
               .set(card, { autoAlpha: 1, scale: 1 }, start)
@@ -156,6 +161,10 @@ export default function DrawStage({
               .fromTo(ring, { autoAlpha: 0.9, scale: 0.3 }, { autoAlpha: 0, scale: 1.9, duration: seconds('impactBurst') + 0.3, ease: 'expo.out', immediateRender: false }, hit)
               .call(cue('cardOpen'), [], schedule('cardOpen', flip + seconds('cardFlip')))
               .to(shell, { rotationY: 180, duration: seconds('cardFlip'), ease: 'power2.inOut' }, flip)
+              // The symmetric easing reaches 90° halfway through. Hide the whole back,
+              // including its composited descendants, before the face is shown.
+              .set(back, { opacity: 0 }, flipMidpoint)
+              .set(front, { opacity: 1 }, flipMidpoint)
               .to(playerReveal, { autoAlpha: 1, duration: seconds('playerReveal'), ease: 'power2.out' }, flip + seconds('cardFlip'))
               .to(card, { autoAlpha: 0, scale: 0.96, duration: seconds('memberExit'), ease: 'power2.inOut' }, leave);
             // 最後の紹介が終わったら、裏面とダーツを残さない。
@@ -352,14 +361,14 @@ function RevealCard({
   return (
     <div className={`draw-reveal-card invisible absolute ${compact ? 'scale-75' : ''}`}>
       <div className="draw-card-shell relative h-[min(66vh,620px)] aspect-[2/3] [transform-style:preserve-3d]">
-        <div className="absolute inset-0 [backface-visibility:hidden]">
+        <div className="draw-card-back absolute inset-0 [backface-visibility:hidden]">
           <img src={FX.cards.back} alt="カード裏面" className="h-full w-full object-contain drop-shadow-[0_18px_40px_rgba(0,0,0,.65)]" />
           <img src={FX.cards.impactMark} alt="" className="draw-impact-mark invisible pointer-events-none absolute left-1/2 top-1/2 z-20 h-[30%] w-[30%] -translate-x-1/2 -translate-y-1/2 object-contain opacity-80" />
           <div className="draw-dart invisible pointer-events-none">
             <img src={FX.darts.main} alt="" />
           </div>
         </div>
-        <div className="absolute inset-0 overflow-hidden rounded-2xl border border-amber-200/40 bg-slate-950 shadow-[0_18px_40px_rgba(0,0,0,.65)] [backface-visibility:hidden] [transform:rotateY(180deg)]">
+        <div className="draw-card-front absolute inset-0 overflow-hidden rounded-2xl border border-amber-200/40 bg-slate-950 shadow-[0_18px_40px_rgba(0,0,0,.65)] [backface-visibility:hidden] [transform:rotateY(180deg)]">
           <div className="draw-player-reveal absolute inset-0">
             <ParticipantFace participant={participant} className="h-full w-full" />
             <p className="absolute inset-x-3 bottom-4 z-[1] m-0 text-center text-[clamp(18px,2vw,28px)] font-black leading-tight text-white [text-shadow:0_2px_0_#000,0_0_12px_#000]">
