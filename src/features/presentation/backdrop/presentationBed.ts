@@ -92,8 +92,11 @@ class LoopingBed {
   private current: HTMLAudioElement;
   private level = 0;
   private stopped = false;
+  private looping = true;
   private audible = false;
   private crossing = false;
+  private pendingVoice: HTMLAudioElement | null = null;
+  private reuseAtEnd = false;
   private watch: number | null = null;
   private cancelLevel: (() => void) | null = null;
   private cancelCross: (() => void) | null = null;
@@ -118,6 +121,19 @@ class LoopingBed {
     this.kick();
   }
 
+  stopLooping() {
+    this.looping = false;
+    if (this.watch != null) window.clearInterval(this.watch);
+    this.watch = null;
+    this.cancelPendingVoice();
+  }
+
+  private cancelPendingVoice() {
+    const pending = this.pendingVoice;
+    this.pendingVoice = null;
+    pending?.pause();
+  }
+
   /** アナウンスのあいだ、BGMを約4割まで下げる。 */
   duck(seconds: number) {
     if (this.stopped) return;
@@ -139,7 +155,7 @@ class LoopingBed {
   fadeOut(seconds: number) {
     if (this.stopped) return;
     this.stopped = true;
-    if (this.watch != null) window.clearInterval(this.watch);
+    this.stopLooping();
     this.cancelLevel?.();
     const from = this.level;
     this.cancelLevel = animateVolume((amount) => {
@@ -158,7 +174,14 @@ class LoopingBed {
     audio.volume = 0;
     audio.src = this.url;
     audio.addEventListener('ended', () => {
-      if (audio === this.current && !this.stopped) this.cross(0);
+      if (!this.looping || audio !== this.current) return;
+      if (this.pendingVoice || this.reuseAtEnd) {
+        this.reuseAtEnd = true;
+        this.cancelPendingVoice();
+        void this.restartCurrent();
+      } else {
+        void this.cross(0);
+      }
     });
     this.voices.push(audio);
     return audio;
@@ -169,27 +192,43 @@ class LoopingBed {
   }
 
   private readonly tick = () => {
-    if (this.stopped || this.crossing) return;
+    if (!this.looping || this.crossing || this.pendingVoice || this.reuseAtEnd) return;
     const { duration, currentTime } = this.current;
     if (!Number.isFinite(duration) || duration <= 0) return;
     const overlap = bedOverlapSec(duration, this.overlapSec);
-    if (currentTime >= duration - overlap) this.cross(overlap);
+    if (currentTime >= duration - overlap) void this.cross(overlap);
   };
 
-  private cross(seconds: number) {
-    if (this.crossing) return;
-    this.crossing = true;
+  private async cross(seconds: number) {
+    if (this.crossing || this.pendingVoice) return;
     const from = this.current;
     const to = this.voices.find((voice) => voice !== from && voice.paused) ?? this.voice();
     to.currentTime = 0;
     this.gain.set(to, 0);
+    this.apply();
+    this.pendingVoice = to;
+    try {
+      await to.play();
+    } catch {
+      if (this.pendingVoice !== to) return;
+      this.cancelPendingVoice();
+      this.reuseAtEnd = true;
+      if (from.ended || from.paused) void this.restartCurrent();
+      return;
+    }
+    if (this.pendingVoice !== to) {
+      to.pause();
+      return;
+    }
+    this.pendingVoice = null;
+    this.crossing = true;
     this.current = to;
-    void to.play().catch(() => undefined);
+    const remaining = Math.max(0, from.duration - from.currentTime);
     this.cancelCross = animateVolume((amount) => {
       this.gain.set(from, Math.cos(amount * Math.PI / 2));
       this.gain.set(to, Math.sin(amount * Math.PI / 2));
       this.apply();
-    }, seconds, () => {
+    }, Math.min(seconds, remaining), () => {
       from.pause();
       this.gain.set(from, 0);
       this.apply();
@@ -198,15 +237,35 @@ class LoopingBed {
     });
   }
 
+  private async restartCurrent() {
+    const voice = this.current;
+    voice.currentTime = 0;
+    this.pendingVoice = voice;
+    try {
+      await voice.play();
+    } catch {
+      if (this.pendingVoice !== voice) return;
+      this.cancelPendingVoice();
+      this.onBlocked();
+      return;
+    }
+    if (this.pendingVoice !== voice) {
+      voice.pause();
+      return;
+    }
+    this.pendingVoice = null;
+  }
+
   private kick() {
-    if (this.stopped) return;
-    void this.current.play().then(() => {
-      if (this.stopped) {
-        this.current.pause();
+    if (!this.looping || this.pendingVoice) return;
+    const voice = this.current;
+    void voice.play().then(() => {
+      if (!this.looping) {
+        voice.pause();
         return;
       }
       this.markAudible();
-    }).catch(() => this.onBlocked());
+    }).catch(() => { if (this.looping) this.onBlocked(); });
   }
 
   private markAudible() {
@@ -282,6 +341,7 @@ export function prefetchPresentationBeds() {
 function retire(previous: LoopingBed | null) {
   if (!previous || previous === retiring) return;
   retiring?.fadeOut(0);
+  previous.stopLooping();
   retiring = previous;
 }
 
@@ -314,7 +374,10 @@ export function setPresentationBed(next: BedTrack | null) {
       }
     },
     () => {
-      if (active === created) setGestureNeeded(true);
+      if (active === created) {
+        bindGesture();
+        setGestureNeeded(true);
+      }
     },
   );
   active = created;

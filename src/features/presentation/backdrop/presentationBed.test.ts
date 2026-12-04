@@ -67,6 +67,11 @@ class FakeAudio {
   pause() {
     this.paused = true;
   }
+  finish() {
+    this.currentTime = this.duration;
+    this.paused = true;
+    for (const listener of this.listeners.get('ended') ?? []) listener(new Event('ended'));
+  }
   addEventListener(type: string, listener: (event: Event) => void) {
     const group = this.listeners.get(type) ?? new Set();
     group.add(listener);
@@ -90,7 +95,7 @@ describe('setPresentationBed', () => {
     vi.unstubAllGlobals();
   });
 
-  it('fades in, crosses into a second voice near the end, and fades out when the stage ends', async () => {
+  function installAudio() {
     vi.stubGlobal('Audio', class {
       constructor() {
         const audio = new FakeAudio();
@@ -116,7 +121,10 @@ describe('setPresentationBed', () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     });
+  }
 
+  it('fades in, crosses into a second voice near the end, and fades out when the stage ends', async () => {
+    installAudio();
     setPresentationBed('prePair');
     await Promise.resolve();
     expect(audios).toHaveLength(1);
@@ -131,6 +139,7 @@ describe('setPresentationBed', () => {
 
     audios[0].currentTime = 8;
     watch?.();
+    await Promise.resolve();
     expect(audios).toHaveLength(2);
     expect(audios[1].src).toBe(audios[0].src);
     expect(audios[1].currentTime).toBe(0);
@@ -140,6 +149,7 @@ describe('setPresentationBed', () => {
 
     audios[1].currentTime = 8;
     watch?.();
+    await Promise.resolve();
     expect(audios).toHaveLength(2);
     expect(audios[0].paused).toBe(false);
     expect(audios[0].currentTime).toBe(0);
@@ -168,6 +178,63 @@ describe('setPresentationBed', () => {
 
     setPresentationBed(null);
     expect(audios.every((audio) => audio.paused)).toBe(true);
+  });
+
+  it('keeps the outgoing audio until playback is confirmed and repeats it after a rejection', async () => {
+    installAudio();
+    let rejectNext!: (reason: Error) => void;
+    const alternate = new Promise<void>((_resolve, reject) => { rejectNext = reject; });
+    vi.spyOn(FakeAudio.prototype, 'play').mockImplementationOnce(function (this: FakeAudio) {
+      this.paused = false;
+      return Promise.resolve();
+    }).mockImplementationOnce(() => alternate);
+    setPresentationBed('prePair');
+    await Promise.resolve();
+    const first = audios[0];
+    first.currentTime = 8;
+    watch?.();
+    expect(first.volume).toBeCloseTo(0.4);
+    expect(audios[1].volume).toBe(0);
+
+    rejectNext(new Error('playback rejected'));
+    await Promise.resolve();
+    for (let lap = 0; lap < 2; lap++) {
+      first.finish();
+      await Promise.resolve();
+      expect(first.currentTime).toBe(0);
+      expect(first.paused).toBe(false);
+      expect(audios[1].paused).toBe(true);
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('cancels a pending wait-track restart when the pair scene is selected', async () => {
+    installAudio();
+    setPresentationBed('prePair');
+    await Promise.resolve();
+    const first = audios[0];
+    let resume!: () => void;
+    vi.spyOn(FakeAudio.prototype, 'play')
+      .mockRejectedValueOnce(new Error('alternate rejected'))
+      .mockImplementationOnce(function (this: FakeAudio) {
+        return new Promise<void>((resolve) => {
+          resume = () => { this.paused = false; resolve(); };
+        });
+      });
+    first.currentTime = 8;
+    watch?.();
+    await Promise.resolve();
+    first.finish();
+    expect(first.currentTime).toBe(0);
+
+    setPresentationBed('pair');
+    resume();
+    await Promise.resolve();
+    expect(first.paused).toBe(true);
+    expect(audios[1].paused).toBe(true);
+    expect(audios[2].paused).toBe(false);
+    expect(audios[2].volume).toBeCloseTo(0.4);
+    vi.restoreAllMocks();
   });
 
   it('starts the next pair loop five seconds before the waiting track would', async () => {
@@ -206,6 +273,7 @@ describe('setPresentationBed', () => {
 
     audios[0].currentTime = 152 - BED_PAIR_LOOP_CROSSFADE_SEC;
     watch?.();
+    await Promise.resolve();
     expect(audios).toHaveLength(2);
     expect(audios[1].currentTime).toBe(0);
     expect(audios[1].paused).toBe(false);
