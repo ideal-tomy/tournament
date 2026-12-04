@@ -3,6 +3,7 @@ import { drawRoute } from './draw';
 import { lifecycleRoute, drainCleanup } from './lifecycle';
 import { rehearsalRoute, selectRehearsalRun } from './rehearsal';
 import { openingRoute } from './opening';
+import { openingVideoMedia } from './openingVideo';
 export type { CheckinEnv } from './domain';
 const COOKIE = '__Host-tournament-checkin';
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -60,6 +61,7 @@ async function route(request: Request, env: CheckinEnv): Promise<Response> {
   }
   if (!await session(request, env)) return response({ error: 'UNAUTHORIZED' }, 401);
   if (url.pathname === '/api/session' && request.method === 'GET') return response({ authenticated: true });
+  if (url.pathname === '/api/opening-video/v1.mp4' && ['GET','HEAD'].includes(request.method)) return openingVideoMedia(request, env);
   if (url.pathname === '/api/session' && request.method === 'DELETE') {
     const result = response({ authenticated: false });
     result.headers.set('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`);

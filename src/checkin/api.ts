@@ -27,6 +27,8 @@ const messages: Record<string, string> = {
   REOPEN_NOT_AVAILABLE: 'この大会は受付からやり直せません。',
   INVALID_TITLE: '大会名は80文字以内で入力してください。',
   OPENING_LOCKED: 'ペア発表が始まったので、待機画像は変更できません。',
+  OPENING_VIDEO_NOT_READY: '待機画面の状態が変わりました。画面を更新してから操作してください。',
+  OPENING_VIDEO_UNAVAILABLE: 'オープニング動画を読み込めません。待機画面からペア発表へ進めます。',
   INVALID_REHEARSAL_PROFILE: 'ゲーム形式を選び直してください。',
   UNAUTHORIZED: '確認コードを入力してログインしてください。',
   NOT_CONFIGURED: '受付の準備ができていません。運営担当者に確認してください。',

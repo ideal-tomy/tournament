@@ -17,6 +17,7 @@ export function courtBeat(state: DrawState) {
 /** Fields that change while the version stays the same: time gates open without a new write. */
 function same(previous: DrawState, next: DrawState) {
   return previous.version === next.version && previous.checkinRevision === next.checkinRevision && previous.openingVersion === next.openingVersion
+    && previous.openingVideoId === next.openingVideoId && previous.openingVideoFailed === next.openingVideoFailed
     && previous.participants.length === next.participants.length
     && previous.flow?.canStart === next.flow?.canStart && previous.flow?.canGameStart === next.flow?.canGameStart
     && previous.flow?.canTransitionToFinal === next.flow?.canTransitionToFinal

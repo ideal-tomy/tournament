@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { TOURNAMENT_EFFECTS as FX } from '../../../lib/tournamentEffects';
 import { flushPresentationCues, resumePresentationVoices, setPresentationAudioBlockedHandler, setPresentationVoiceHandler } from './playPresentationAudio';
 
@@ -92,6 +92,7 @@ class LoopingBed {
   private current: HTMLAudioElement;
   private level = 0;
   private stopped = false;
+  private suspended = false;
   private looping = true;
   private audible = false;
   private crossing = false;
@@ -119,6 +120,26 @@ class LoopingBed {
 
   unlockFromGesture() {
     this.kick();
+  }
+
+  setSuspended(suspended: boolean) {
+    if (this.stopped || this.suspended === suspended) return;
+    this.suspended = suspended;
+    if (!suspended) {
+      if (this.current.ended) this.current.currentTime = 0;
+      this.kick();
+      return;
+    }
+    if (this.pendingVoice) this.reuseAtEnd = true;
+    this.cancelPendingVoice();
+    this.cancelCross?.();
+    this.cancelCross = null;
+    this.crossing = false;
+    for (const voice of this.voices) {
+      this.gain.set(voice, voice === this.current ? 1 : 0);
+      voice.pause();
+    }
+    this.apply();
   }
 
   stopLooping() {
@@ -178,7 +199,7 @@ class LoopingBed {
     audio.volume = 0;
     audio.src = this.url;
     audio.addEventListener('ended', () => {
-      if (!this.looping || audio !== this.current) return;
+      if (!this.looping || this.suspended || audio !== this.current) return;
       if (this.pendingVoice || this.reuseAtEnd) {
         this.reuseAtEnd = true;
         this.cancelPendingVoice();
@@ -196,7 +217,7 @@ class LoopingBed {
   }
 
   private readonly tick = () => {
-    if (!this.looping || this.crossing || this.pendingVoice || this.reuseAtEnd) return;
+    if (!this.looping || this.suspended || this.crossing || this.pendingVoice || this.reuseAtEnd) return;
     const { duration, currentTime } = this.current;
     if (!Number.isFinite(duration) || duration <= 0) return;
     const overlap = bedOverlapSec(duration, this.overlapSec);
@@ -261,15 +282,15 @@ class LoopingBed {
   }
 
   private kick() {
-    if (!this.looping || this.pendingVoice) return;
+    if (!this.looping || this.suspended || this.pendingVoice) return;
     const voice = this.current;
     void voice.play().then(() => {
-      if (!this.looping) {
+      if (!this.looping || this.suspended) {
         voice.pause();
         return;
       }
       this.markAudible();
-    }).catch(() => { if (this.looping) this.onBlocked(); });
+    }).catch(() => { if (this.looping && !this.suspended) this.onBlocked(); });
   }
 
   private markAudible() {
@@ -414,13 +435,18 @@ export function subscribePresentationBed(listener: (needsGesture: boolean) => vo
   };
 }
 
-export function usePresentationBed(track: BedTrack | null, enabled: boolean) {
+export function usePresentationBed(track: BedTrack | null, enabled: boolean, suspended = false) {
+  useLayoutEffect(() => {
+    if (enabled && suspended) active?.setSuspended(true);
+  }, [enabled, suspended]);
+
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || suspended) return;
     prefetchPresentationBeds();
     if (track === 'semifinal') warm(BED_URL.final);
     setPresentationBed(track);
-  }, [track, enabled]);
+    active?.setSuspended(false);
+  }, [track, enabled, suspended]);
 
   useEffect(() => {
     if (!enabled) return;

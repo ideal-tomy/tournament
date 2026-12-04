@@ -8,6 +8,7 @@ import { ClientError, hash, OFFICIAL_FIXED_EVENT_ID, participantDto, readBody, r
 import { listEntryTeams, preservedNames, replaceEntryStatements, storedTeamName } from './entryTeams';
 import { readiness, rows, state } from './lifecycle';
 import { eventProfile } from './profile';
+import { changeOpeningVideo, openingVideoStatus } from './openingVideo';
 
 interface SceneState {event_id:string;scene:string;version:number;scene_seq:number;scene_started_at:string|null;scene_payload:string;presentation_mode:string}
 interface Session {id:string;reveal_order:string;committed_at:string}
@@ -25,10 +26,10 @@ async function read(env:CheckinEnv){
   const memberships=await env.DB.prepare('SELECT m.team_id,m.participant_id,m.position FROM team_members m JOIN teams t ON t.id=m.team_id WHERE t.event_id=? AND t.draw_session_id=? ORDER BY t.seed,m.position').bind(env.CHECKIN_EVENT_ID,draw?.id??'').all<{team_id:string;participant_id:string;position:number}>();
   const participants=(await rows(env)).map(p=>participantDto(p,env.CHECKIN_EVENT_ID));
   const entryTeams=await listEntryTeams(env);
-  const payload=JSON.parse(current.scene_payload) as {durationSec?:number;drawSessionId?:string};
+  const payload=JSON.parse(current.scene_payload) as {durationSec?:number;drawSessionId?:string;openingVideo?:Parameters<typeof openingVideoStatus>[0]};
   const profile=await eventProfile(env);
   const elapsed=current.scene_started_at?Math.max(0,(Date.now()-Date.parse(current.scene_started_at))/1000):0;
-  return {official:env.CHECKIN_EVENT_ID===OFFICIAL_FIXED_EVENT_ID,...profile,flow:draw&&current.bracket_snapshot?await flowView(env,{scene:current,snapshot:JSON.parse(current.bracket_snapshot),payload,current:current.bm_current_match_id}):null,eventId:env.CHECKIN_EVENT_ID,title:checkin.title,checkinStatus:checkin.status,checkinRevision:checkin.revision,scene:current.scene,version:current.version,sceneSeq:current.scene_seq,startedAt:current.scene_started_at,elapsedSeconds:elapsed,durationSec:payload.durationSec??0,canComplete:current.scene==='draw'&&elapsed>=(payload.durationSec??Infinity),session:draw?{id:draw.id,revealOrder:JSON.parse(draw.reveal_order) as string[],committedAt:draw.committed_at}:null,participants,entryTeams,teams:teamRows.results.map(t=>({...t,memberIds:memberships.results.filter(m=>m.team_id===t.id).map(m=>m.participant_id)})),bracket:current.bracket_snapshot?JSON.parse(current.bracket_snapshot):null};
+  return {official:env.CHECKIN_EVENT_ID===OFFICIAL_FIXED_EVENT_ID,...profile,...openingVideoStatus(current.scene==='idle'?payload.openingVideo:undefined),flow:draw&&current.bracket_snapshot?await flowView(env,{scene:current,snapshot:JSON.parse(current.bracket_snapshot),payload,current:current.bm_current_match_id}):null,eventId:env.CHECKIN_EVENT_ID,title:checkin.title,checkinStatus:checkin.status,checkinRevision:checkin.revision,scene:current.scene,version:current.version,sceneSeq:current.scene_seq,startedAt:current.scene_started_at,elapsedSeconds:elapsed,durationSec:payload.durationSec??0,canComplete:current.scene==='draw'&&elapsed>=(payload.durationSec??Infinity),session:draw?{id:draw.id,revealOrder:JSON.parse(draw.reveal_order) as string[],committedAt:draw.committed_at}:null,participants,entryTeams,teams:teamRows.results.map(t=>({...t,memberIds:memberships.results.filter(m=>m.team_id===t.id).map(m=>m.participant_id)})),bracket:current.bracket_snapshot?JSON.parse(current.bracket_snapshot):null};
 }
 export const readDrawState=read;
 function manualPairs(value:unknown){
@@ -307,6 +308,10 @@ export async function drawRoute(request:Request,env:CheckinEnv):Promise<Response
   const flow=/^\/api\/tournament\/(advance|game-start|start|winner|courts-open|court-start|court-winner|court-next|court-pick|courts-parallel|courts-view)$/.exec(url.pathname);
   if(flow&&request.method==='POST'){await flowCommand(env,flow[1] as FlowAction,await readBody(request,1024));return response(await read(env));}
   if(url.pathname==='/api/draw/state'&&request.method==='GET')return response(await read(env));
+  if((url.pathname==='/api/draw/opening-video/start'||url.pathname==='/api/draw/opening-video/finish')&&request.method==='POST'){
+    await changeOpeningVideo(env,url.pathname.endsWith('/start'),await readBody(request,1024));
+    return response(await read(env));
+  }
   if(url.pathname==='/api/draw/pairs'&&request.method==='POST')return prepare(env,await readBody(request,16384));
   if(url.pathname==='/api/draw/pairs/reset'&&request.method==='POST')return resetPairs(env,await readBody(request,1024));
   if(url.pathname==='/api/draw/team-name'&&request.method==='POST')return renameTeam(env,await readBody(request,2048));

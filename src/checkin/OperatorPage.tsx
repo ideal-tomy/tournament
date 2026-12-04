@@ -305,6 +305,7 @@ export default function OperatorPage({ onAuthRequired, sessionVersion }: { onAut
     body = <Pairing state={state} busy={busy} onConfirm={(mode, pairs) => void send('/api/draw/pairs', mode === 'manual' ? { mode, pairs } : { mode })} />;
   } else if (state.scene === 'idle') {
     body = <>
+      {state.openingVideoFailed && <p role="alert" className="op-note">オープニング動画を読み込めません。待機画面からペア発表へ進めます。</p>}
       <p className="op-name-note">会場に出す名前は店舗名だけにしてください。空欄のままなら、今までどおり個人名が並びます。</p>
       <ol className="op-pairs">{state.teams.map((team, index) => <li key={team.id} className="op-pair op-named">
         <PairRow bare index={index} members={team.memberIds} byId={byId} />
@@ -313,8 +314,11 @@ export default function OperatorPage({ onAuthRequired, sessionVersion }: { onAut
       <BracketPlacement state={state} busy={busy} onSave={(fixed) => void send('/api/draw/place', { fixed })} />
     </>;
     bar = <ActionBar>
-      <ArmedButton label="ペア発表開始" armedLabel="もう一度押すと会場で発表" disabled={busy} onFire={() => void publishPairs()} />
-      <ArmedButton className="op-secondary" label="組み直す" armedLabel="もう一度押すと組み直す" disabled={busy} onFire={() => void send('/api/draw/pairs/reset', {})} />
+      {state.openingVideoId
+        ? <button className="op-secondary" disabled={busy} onClick={() => void send('/api/draw/opening-video/finish', { videoId: state.openingVideoId, outcome: 'stopped' })}>動画を終了して待機に戻る</button>
+        : <button className="op-secondary op-opening-video" disabled={busy} onClick={() => void send('/api/draw/opening-video/start', {})}>オープニング動画を再生</button>}
+      <ArmedButton label="ペア発表開始" armedLabel="もう一度押すと会場で発表" disabled={busy||!!state.openingVideoId} onFire={() => void publishPairs()} />
+      <ArmedButton className="op-secondary" label="組み直す" armedLabel="もう一度押すと組み直す" disabled={busy||!!state.openingVideoId} onFire={() => void send('/api/draw/pairs/reset', {})} />
     </ActionBar>;
   } else if (state.scene === 'draw') {
     body = <p className="op-note">会場でペアを発表しています</p>;
@@ -422,6 +426,7 @@ export default function OperatorPage({ onAuthRequired, sessionVersion }: { onAut
     </header>
     {showRestart && headerActions && createPortal(<ArmedButton className="op-header-restart" label="やり直す" armedLabel="もう一度押すと受付に戻す" disabled={busy} onFire={() => void send('/api/tournament/reopen', {})} />, headerActions)}
     <div className="op-body">{body}</div>
+    {state.openingVideoFailed&&<p className="op-error" role="alert">動画を最後まで再生できなかったため、待機画面に戻りました。</p>}
     {(failure || error) && <div className="op-error" role="alert"><p>{failure || error}</p>{pending.current && !busy ? <button onClick={() => void send(pending.current!.path, {})}>同じ操作を再試行</button> : <button onClick={refresh}>更新</button>}</div>}
     <details className="op-more"><summary>その他</summary>
       <a className="button" href={scopedUrl('/display')} target="_blank" rel="noreferrer">会場モニターを開く</a>

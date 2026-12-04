@@ -1,3 +1,4 @@
+import { activeOpeningVideo } from './openingVideo';
 import { Status } from 'brackets-model';
 import { createManagerFromSnapshot, exportSnapshot, toStageData, type BracketSnapshot } from '../../../src/features/bracket/manager';
 import { applyResult, explainCourtFillWait, getBoardSide, getChapterMatches, getCourtFillMatches, getChampionTeamId, getFinalPlacements, getNextMatch, getSlotTeamUuid, getMatchBracketKind, getMatchRoundLabel, isTwentyDe, reassignCall, selectTwenty, type BoardSide, type FinalPlacements, type TwentyCandidate, type TwentyPhase } from '../../../src/features/progression/progression';
@@ -41,7 +42,7 @@ export type CeremonyStep='third'|'second'|'champion'|'podium';
 export function ceremonySteps(placements:FinalPlacements):CeremonyStep[]{
  return [...(placements.third.length?['third' as const]:[]),...(placements.second.length?['second' as const]:[]),'champion','podium'];
 }
-interface Payload {courts?:Courts;twenty?:{phase:TwentyPhase;openedAt:string;endedAt:Record<string,string>};flow?:number;durationSec?:number;participantCount?:number;teamCount?:number;ceremony?:CeremonyStep;placements?:FinalPlacements;matchId?:number;teamA?:string|null;teamB?:string|null;winnerTeamId?:string|null;loserTeamId?:string|null;championTeamId?:string|null;lastMatchId?:number;drawSessionId?:string;resultPresentation?:ResultPresentation;revealedMatchIds?:number[];losersIntroPlayed?:boolean;losersIntroPending?:boolean;losersIntroUntil?:string|null}
+interface Payload {openingVideo?:Parameters<typeof activeOpeningVideo>[0];courts?:Courts;twenty?:{phase:TwentyPhase;openedAt:string;endedAt:Record<string,string>};flow?:number;durationSec?:number;participantCount?:number;teamCount?:number;ceremony?:CeremonyStep;placements?:FinalPlacements;matchId?:number;teamA?:string|null;teamB?:string|null;winnerTeamId?:string|null;loserTeamId?:string|null;championTeamId?:string|null;lastMatchId?:number;drawSessionId?:string;resultPresentation?:ResultPresentation;revealedMatchIds?:number[];losersIntroPlayed?:boolean;losersIntroPending?:boolean;losersIntroUntil?:string|null}
 function rememberRevealed(payload:Payload,ids:number[]){
  if(!ids.length)return;
  payload.revealedMatchIds=[...new Set([...(payload.revealedMatchIds??[]),...ids])];
@@ -148,7 +149,7 @@ export async function flowView(env:CheckinEnv,projection?:Awaited<ReturnType<typ
   ceremony:scene.scene==='award'?payload.ceremony??'champion':null,placements:payload.placements??(payload.championTeamId?{first:payload.championTeamId,second:[],third:[]}:null),
   canStart:scene.scene==='vs_card'&&elapsed(scene)>=(payload.durationSec??0)&&!!currentMatch?.teamA&&!!currentMatch?.teamB,
   canGameStart:scene.scene==='bracket'&&!updatingBracket&&elapsed(scene)>=(payload.durationSec??2),
-  canAnnounce:scene.scene==='idle',
+  canAnnounce:scene.scene==='idle'&&!activeOpeningVideo(payload.openingVideo),
   canScore:scene.scene==='match_live',canAdvance:(['draw','result','award'].includes(scene.scene)||updatingBracket)&&elapsed(scene)>=(payload.durationSec??Infinity),completedMatches:data.match.filter(m=>m.status>=Status.Completed).length};
 }
 /** 決勝カードが先に確定しても、W/Lの実カードが残っている間は2台進行を維持する。 */

@@ -14,6 +14,7 @@ import PresentationBedUnlock from '../features/presentation/backdrop/Presentatio
 import { resolveVenueBed, usePresentationBed } from '../features/presentation/backdrop/presentationBed';
 import { resolveVenueLateGame } from '../features/presentation/backdrop/venueLateGame';
 import VenueOpening from './VenueOpening';
+import OpeningVideoPlayback from './OpeningVideoPlayback';
 
 const reviewDone = () => {};
 
@@ -28,6 +29,7 @@ export interface Placements {first:string;second:string[];third:string[]}
 export interface DrawState {
  official?:boolean;
  format?:string; timingPreset?:'show'|'fast'|'instant'; openingVersion?:string|null;
+ openingVideoId?:string|null; openingVideoFailed?:boolean;
  flow: {ceremony?:CeremonyStep|null;placements?:Placements|null;resultPresentation?:ResultPresentation|null;phase:string;currentMatch:FlowMatch|null;boardSide?:'winners'|'losers'|'grand_final';losersIntroPlayed?:boolean;losersIntroPending?:boolean;losersIntroRemainingSec?:number;revealedMatchIds?:number[];courts?:{count:number;showBracket:boolean;bracketSide?:'winners'|'losers'|null;spotlight:CourtSpotlight|null;boards:CourtBoard[]}|null;nextMatch?:{id:number;teamA:string|null;teamB:string|null}|null;nextWaitReason?:string|null;canTransitionToFinal?:boolean;twenty?:TwentyFlow|null;progressionDebug?:{chapterMatches:FlowMatch[];courtFillQueue:FlowMatch[];deferredRest:boolean}|null;winnerTeamId:string|null;loserTeamId:string|null;championTeamId:string|null;lastMatchId:number|null;canGameStart:boolean;canAnnounce:boolean;canStart:boolean;canScore:boolean;canAdvance:boolean;completedMatches:number}|null;
  eventId:string;title:string;checkinStatus:string;checkinRevision:number;scene:string;version:number;sceneSeq:number;
  elapsedSeconds:number;durationSec:number;canComplete:boolean;
@@ -75,7 +77,15 @@ export default function DrawControl({administration,onAuthRequired,sessionVersio
  useEffect(()=>onActiveChange?.(!!state?.session||showOpening),[state?.session?.id,showOpening,onActiveChange]);
  useEffect(()=>{if(!administration)preloadPresentationAssets();},[administration]);
  const bedTrack=administration?null:resolveVenueBed({review:currentReview(),scene:state?.scene,hasSession:!!state?.session,photoError,lateGame:lateGameBed,gameProgress:state?.scene==='interval'});
- usePresentationBed(bedTrack,!administration);
+ const [finishedVideo,setFinishedVideo]=useState<string|null>(null);
+ const videoId=showOpening&&state?.openingVideoId!==finishedVideo?state?.openingVideoId:null;
+ usePresentationBed(bedTrack,!administration,!!videoId);
+ async function finishVideo(id:string,outcome:'ended'|'failed'){
+  setFinishedVideo(id);
+  try{
+   await api('/api/draw/opening-video/finish',{method:'POST',body:JSON.stringify({videoId:id,outcome})});
+  }finally{refresh();}
+ }
  const onComplete=useCallback(()=>refresh(),[refresh]);
  return <section className={administration?'card draw-operations':'draw-monitor'} data-draw-scene={state?.scene??'loading'} data-draw-version={state?.version??0}>
   {administration&&<><h2>大会運営（確認用）</h2><p>受付終了で参加者を固定し、ペアを確定してから発表・ゲーム開始へ進みます。</p><p>対象 {state?.participants.length??0}名 · 受付{state?.checkinStatus==='closed'?'終了':'中'}</p>
@@ -102,7 +112,8 @@ export default function DrawControl({administration,onAuthRequired,sessionVersio
    <DrawStage key={`${state.session.id}-${state.sceneSeq}`} eventId={state.eventId} sceneSeq={state.sceneSeq} data={presentation.data} presentationMode="full" timingPreset={state.timingPreset} audioEnabled startAtSeconds={state.elapsedSeconds} onComplete={onComplete}/>
   </div>:<div className="tournament-stage" onErrorCapture={event=>{if(state.timingPreset!=='instant'&&event.target instanceof HTMLImageElement)setPhotoError(true);}}><FlowPresentation key={state.scene==='interval'?'interval':state.sceneSeq} state={state}/></div>)}
   {administration&&state?.bracket&&<SavedBracket state={state}/>}
-  {!administration&&bedTrack&&<PresentationBedUnlock/>}
+  {videoId&&<OpeningVideoPlayback key={videoId} finish={outcome=>{void finishVideo(videoId,outcome).catch(()=>undefined);}}/>}
+  {!administration&&bedTrack&&!videoId&&<PresentationBedUnlock/>}
 
  </section>;
 }

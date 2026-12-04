@@ -15,7 +15,7 @@ export interface CheckinEnv {
   PORTRAITS: {
     put(key: string, value: ArrayBuffer, options: { httpMetadata: { contentType: string }; customMetadata: Record<string,string>; onlyIf: { etagDoesNotMatch: string } }): Promise<unknown | null>;
     head(key: string): Promise<StoredPhoto | null>;
-    get(key: string): Promise<StoredPhoto | null>;
+    get(key: string, options?: { range: { offset: number; length: number } }): Promise<StoredPhoto | null>;
     delete(key: string): Promise<void>;
   };
   ASSETS: { fetch(request: Request): Promise<Response> };

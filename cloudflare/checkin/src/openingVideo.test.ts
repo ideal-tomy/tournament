@@ -1,0 +1,34 @@
+import { expect, it } from 'vitest';
+import { setup } from './testSupport';
+
+it('plays and stops the opening video without changing the prepared draw', async () => {
+  const s = setup();
+  await s.login();
+  for (const name of ['A', 'B', 'C', 'D']) await s.create(name);
+  const checkin = await (await s.request('/api/checkin/state')).json() as {revision: number};
+  expect((await s.request('/api/checkin/close','POST',{requestId:crypto.randomUUID(),expectedRevision:checkin.revision})).ok).toBe(true);
+  const paired = await s.pair();
+  expect(paired.ok).toBe(true);
+  const before = await paired.json() as {version: number; session: {id: string}};
+  const start = '/api/draw/opening-video/start';
+  const finish = '/api/draw/opening-video/finish';
+  const id = crypto.randomUUID();
+  const command = {requestId:id,expectedVersion:before.version};
+  expect((await s.request(start,'POST',command)).status).toBe(409);
+  s.photos.set('presentation/opening-376c6af3149a.mp4',{bytes:new ArrayBuffer(8),httpMetadata:{contentType:'video/mp4'}});
+  const playing = await s.request(start,'POST',command);
+  expect(playing.ok).toBe(true);
+  const during = {scene:'idle',openingVideoId:id,version:before.version+1,session:before.session};
+  expect(await playing.json()).toMatchObject(during);
+  expect(await (await s.request(start,'POST',command)).json()).toMatchObject(during);
+  expect((await s.request('/api/draw/start','POST',{requestId:crypto.randomUUID(),expectedVersion:during.version})).status).toBe(409);
+  const stopped = await (await s.request(finish,'POST',{videoId:id,outcome:'failed'})).json();
+  expect(stopped).toMatchObject({scene:'idle',openingVideoId:null,openingVideoFailed:true,session:before.session});
+  const secondId = crypto.randomUUID();
+  const second = await s.request(start,'POST',{requestId:secondId,expectedVersion:during.version+1});
+  expect(second.ok).toBe(true);
+  expect(await (await s.request(finish,'POST',{videoId:id,outcome:'ended'})).json()).toMatchObject({openingVideoId:secondId});
+  const ended = await s.request(finish,'POST',{videoId:secondId,outcome:'ended'});
+  expect(await ended.json()).toMatchObject({openingVideoId:null,openingVideoFailed:false,scene:'idle'});
+  expect((await s.request('/api/draw/start','POST',{requestId:crypto.randomUUID(),expectedVersion:during.version+3})).ok).toBe(true);
+});
