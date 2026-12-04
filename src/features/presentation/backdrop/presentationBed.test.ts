@@ -228,6 +228,7 @@ describe('setPresentationBed', () => {
     expect(first.currentTime).toBe(0);
 
     setPresentationBed('pair');
+    expect(first.volume).toBe(0);
     resume();
     await Promise.resolve();
     expect(first.paused).toBe(true);

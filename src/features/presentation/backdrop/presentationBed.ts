@@ -125,6 +125,10 @@ class LoopingBed {
     this.looping = false;
     if (this.watch != null) window.clearInterval(this.watch);
     this.watch = null;
+    if (this.pendingVoice) {
+      this.gain.set(this.pendingVoice, 0);
+      this.apply();
+    }
     this.cancelPendingVoice();
   }
 
